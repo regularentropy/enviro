@@ -30,14 +30,17 @@ internal sealed class ApplyCoordinator(IEnvService _es, IEnvAdapter _adapter, IU
     /// <returns>The outcome; the caller shows <see cref="ApplyOutcome.Message"/>.</returns>
     public async Task<ApplyOutcome> ApplyAsync()
     {
-        var applied = PendingChanges();
-
         // One apply run is one undo step: the per-row cleanups merge into a single entry. Undoing
         // it reconciles the rows against the new system baseline (EnvScope.WriteFields), so
         // undoing further lands them as pending against the applied values and Apply can revert.
         using var batch = _undo.BeginBatch();
 
         var result = await _adapter.ApplyAsync();
+
+        // The success text counts what the run actually wrote, not what was pending before it:
+        // a skipped machine scope (non-elevated session) leaves its rows pending, and those
+        // must not be reported as applied.
+        var applied = result.UserApplied + result.MachineApplied;
 
         return result.Succeeded
             ? new ApplyOutcome(true, $"Applied {applied} {(applied == 1 ? "change" : "changes")}")

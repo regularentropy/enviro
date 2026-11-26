@@ -652,8 +652,14 @@ internal sealed class EnvScope(EnvironmentalVariableType type, IUndoHistory hist
         // resolves to the row this batch created.
         var byName = new Dictionary<string, EnvModel>(EnvModel.NameComparer);
 
+        // Each row is indexed under its current name AND its baseline, the same rule AddExternal
+        // applies: an entry carrying the baseline of a pending-renamed row resolves to that row
+        // (cancelling the rename) instead of creating a duplicate under the baseline name.
         foreach (var row in rows)
+        {
             byName[row.Name] = row;
+            byName[row.OriginalName] = row;
+        }
 
         try
         {
@@ -696,9 +702,12 @@ internal sealed class EnvScope(EnvironmentalVariableType type, IUndoHistory hist
                 var outcome = ResolveUpsert(existing, name, value, overwrite: true, out var resolved);
 
                 // That call can restore a deleted row under its baseline name, so the index follows
-                // the name the row holds now instead of the entry's spelling.
+                // the name the row holds now instead of the entry's spelling; the baseline key stays
+                // indexed too, keeping both lookup paths of the initial build.
                 byName.Remove(name);
+                byName.Remove(resolved.OriginalName);
                 byName[resolved.Name] = resolved;
+                byName[resolved.OriginalName] = resolved;
 
                 if (outcome == UpsertOutcome.Added)
                     added++;

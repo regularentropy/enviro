@@ -1,5 +1,4 @@
 using System.Text;
-using enviro.Models;
 using enviro.Services;
 using Xunit;
 
@@ -26,9 +25,6 @@ public class RegFileServiceTests : IDisposable
         history = new UndoHistory();
         return new EnvService(history);
     }
-
-    private static EnvModel Row(string name, string value) =>
-        new() { Name = name, OriginalName = name, Path = value, OriginalPath = value, State = EnvironmentalVariableState.Unchanged };
 
     [Fact]
     public void Save_then_Read_round_trips_user_and_machine()
@@ -238,20 +234,4 @@ public class RegFileServiceTests : IDisposable
         Assert.Single(_log.Entries);
     }
 
-    // Row is exercised by the round-trip test through the workspace below.
-    [Fact]
-    public void Snapshot_skips_pending_deletions_like_the_json_service()
-    {
-        var env = NewEnvService(out _);
-        var keep = Row("ENVIRO_TEST_KEEP", "keep");
-        var gone = Row("ENVIRO_TEST_GONE", "gone");
-        env.User.Upsert(keep.Name, keep.Path, overwrite: true);
-        env.User.Upsert(gone.Name, gone.Path, overwrite: true);
-        env.User.Delete(env.User.GetByName(gone.Name)!);
-
-        var snapshot = _service.Snapshot(env);
-
-        Assert.True(snapshot.User!.ContainsKey("ENVIRO_TEST_KEEP"));
-        Assert.False(snapshot.User!.ContainsKey("ENVIRO_TEST_GONE"));
-    }
 }

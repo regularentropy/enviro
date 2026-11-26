@@ -19,6 +19,26 @@ public class CorruptedPathServiceTests
     private static CorruptedPathService NewService(IEnvService env, bool enabled = true) =>
         new(env, new FakeConfig(enabled), new FakeLog());
 
+    /// <summary>
+    /// xunit v3 no longer installs a <see cref="SynchronizationContext"/> on the test thread (v2 did),
+    /// and <see cref="CorruptedPathService.RequestScan"/> refuses to scan without one. Installs a plain
+    /// context for the duration of a test, mimicking the WinForms UI thread.
+    /// </summary>
+    private sealed class UiContext : IDisposable
+    {
+        private readonly SynchronizationContext? _previous;
+
+        private UiContext()
+        {
+            _previous = SynchronizationContext.Current;
+            SynchronizationContext.SetSynchronizationContext(new SynchronizationContext());
+        }
+
+        public static UiContext Install() => new();
+
+        public void Dispose() => SynchronizationContext.SetSynchronizationContext(_previous);
+    }
+
     [Fact]
     public void ValidateSegment_classifies_existing_missing_text_and_unc()
     {
@@ -78,6 +98,7 @@ public class CorruptedPathServiceTests
     [Fact]
     public async Task RequestScan_applies_the_overlay_after_the_debounce()
     {
+        using var ui = UiContext.Install();
         var env = new EnvService(new UndoHistory());
         var missing = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
         env.User.Upsert("ENVIRO_TEST_BAD", missing, overwrite: true);
@@ -89,7 +110,7 @@ public class CorruptedPathServiceTests
         var bad = env.User.GetByName("ENVIRO_TEST_BAD")!;
         var deadline = DateTime.UtcNow.AddSeconds(5);
         while (!bad.IsCorrupted && DateTime.UtcNow < deadline)
-            await Task.Delay(25);
+            await Task.Delay(25, TestContext.Current.CancellationToken);
 
         Assert.True(bad.IsCorrupted);
         Assert.False(env.User.GetByName("ENVIRO_TEST_OK")!.IsCorrupted);
@@ -98,12 +119,13 @@ public class CorruptedPathServiceTests
     [Fact]
     public async Task RequestScan_is_a_noop_while_validation_is_disabled()
     {
+        using var ui = UiContext.Install();
         var env = new EnvService(new UndoHistory());
         env.User.Upsert("ENVIRO_TEST_BAD", Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N")), overwrite: true);
         var svc = NewService(env, enabled: false);
 
         svc.RequestScan(env.User);
-        await Task.Delay(500); // well past the 150 ms debounce
+        await Task.Delay(500, TestContext.Current.CancellationToken); // well past the 150 ms debounce
 
         Assert.False(env.User.GetByName("ENVIRO_TEST_BAD")!.IsCorrupted);
     }
@@ -111,6 +133,7 @@ public class CorruptedPathServiceTests
     [Fact]
     public async Task A_verdict_is_dropped_when_the_row_was_edited_while_the_scan_ran()
     {
+        using var ui = UiContext.Install();
         var env = new EnvService(new UndoHistory());
         var missing = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
         env.User.Upsert("ENVIRO_TEST_BAD", missing, overwrite: true);
@@ -120,7 +143,7 @@ public class CorruptedPathServiceTests
         svc.RequestScan(env.User);
         env.User.Update(row, Path.GetTempPath()); // edit lands before the 150 ms debounce elapses
 
-        await Task.Delay(600);
+        await Task.Delay(600, TestContext.Current.CancellationToken);
 
         Assert.False(row.IsCorrupted); // the scanned value no longer matches the row
     }
@@ -128,6 +151,7 @@ public class CorruptedPathServiceTests
     [Fact]
     public async Task Cancel_suppresses_a_pending_scan()
     {
+        using var ui = UiContext.Install();
         var env = new EnvService(new UndoHistory());
         env.User.Upsert("ENVIRO_TEST_BAD", Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N")), overwrite: true);
         var row = env.User.GetByName("ENVIRO_TEST_BAD")!;
@@ -136,7 +160,7 @@ public class CorruptedPathServiceTests
         svc.RequestScan(env.User);
         svc.Cancel();
 
-        await Task.Delay(500);
+        await Task.Delay(500, TestContext.Current.CancellationToken);
 
         Assert.False(row.IsCorrupted);
     }

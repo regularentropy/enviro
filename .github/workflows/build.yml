@@ -16,7 +16,7 @@ jobs:
       - name: Build
         run: dotnet build enviro.slnx --configuration Release --no-restore
       - name: Test
-        run: dotnet test enviro.slnx --configuration Release --no-build
+        run: dotnet test --solution enviro.slnx --configuration Release --no-build
       - name: Publish
         run: dotnet publish src/enviro/enviro.csproj --configuration Release --output ./publish/win-x64 --runtime win-x64 --self-contained true /p:PublishSingleFile=true /p:DebugType=none
       - name: Upload artifact

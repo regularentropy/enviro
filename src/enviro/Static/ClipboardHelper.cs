@@ -29,21 +29,21 @@ internal static class ClipboardHelper
     /// <param name="models">The rows to format, in the order they should appear.</param>
     /// <returns>The lines joined by the platform newline.</returns>
     public static string FormatNameValueLines(IEnumerable<EnvModel> models) =>
-        string.Join(Environment.NewLine, models.Select(m => $"{m.Name}={m.Path}"));
+        FormatLines(models, m => $"{m.Name}={m.Path}");
 
     /// <summary>
     /// Formats rows as bare values, one per line — what the context menu's "Copy value" puts
     /// on the clipboard for a multi-selection.
     /// </summary>
     public static string FormatValueLines(IEnumerable<EnvModel> models) =>
-        string.Join(Environment.NewLine, models.Select(m => m.Path));
+        FormatLines(models, m => m.Path);
 
     /// <summary>
     /// Formats rows as bare names, one per line — what the context menu's "Copy name" puts
     /// on the clipboard for a multi-selection.
     /// </summary>
     public static string FormatNameLines(IEnumerable<EnvModel> models) =>
-        string.Join(Environment.NewLine, models.Select(m => m.Name));
+        FormatLines(models, m => m.Name);
 
     /// <summary>
     /// Formats a selection the way Ctrl+C copies it: one row copies the bare value,
@@ -51,7 +51,7 @@ internal static class ClipboardHelper
     /// </summary>
     /// <param name="models">The selected rows, in row order.</param>
     public static string FormatValueSelection(IReadOnlyList<EnvModel> models) =>
-        models.Count == 1 ? models[0].Path : FormatNameValueLines(models);
+        FormatSelection(models, m => m.Path, FormatNameValueLines);
 
     /// <summary>
     /// Formats a selection the way Ctrl+Shift+C copies it: one row copies the bare name,
@@ -59,5 +59,22 @@ internal static class ClipboardHelper
     /// </summary>
     /// <param name="models">The selected rows, in row order.</param>
     public static string FormatNameSelection(IReadOnlyList<EnvModel> models) =>
-        models.Count == 1 ? models[0].Name : FormatNameLines(models);
+        FormatSelection(models, m => m.Name, FormatNameLines);
+
+    /// <summary>
+    /// Joins one selected property per row with the platform newline — the one line format
+    /// behind the three public formatters.
+    /// </summary>
+    private static string FormatLines(IEnumerable<EnvModel> models, Func<EnvModel, string> selector) =>
+        string.Join(Environment.NewLine, models.Select(selector));
+
+    /// <summary>
+    /// One row copies the bare property, several rows copy the per-line format — the single
+    /// single-vs-multi rule behind the two selection formatters.
+    /// </summary>
+    private static string FormatSelection(
+        IReadOnlyList<EnvModel> models,
+        Func<EnvModel, string> single,
+        Func<IEnumerable<EnvModel>, string> many) =>
+        models.Count == 1 ? single(models[0]) : many(models);
 }

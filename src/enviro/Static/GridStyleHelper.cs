@@ -110,12 +110,25 @@ internal static class GridStyleHelper
             propertyName,
             sortOrder == SortOrder.Ascending ? ListSortDirection.Ascending : ListSortDirection.Descending);
 
+        ApplySortGlyph(grid, column, sortOrder);
+
+        RestorePosition(grid, selectedModel, selectedColumn, firstDisplayedRow);
+    }
+
+    /// <summary>
+    /// Clears every column's sort glyph and sets the given column's, so exactly one column shows
+    /// the active sort. Shared by the click-toggle sort here and the persisted-sort restore in
+    /// <c>EnvGridFactory</c>.
+    /// </summary>
+    /// <param name="grid">The grid whose columns are updated.</param>
+    /// <param name="column">The column that now carries the sort.</param>
+    /// <param name="order">The direction the glyph shows.</param>
+    public static void ApplySortGlyph(DataGridView grid, DataGridViewColumn column, SortOrder order)
+    {
         foreach (DataGridViewColumn col in grid.Columns)
             col.HeaderCell.SortGlyphDirection = SortOrder.None;
 
-        column.HeaderCell.SortGlyphDirection = sortOrder;
-
-        RestorePosition(grid, selectedModel, selectedColumn, firstDisplayedRow);
+        column.HeaderCell.SortGlyphDirection = order;
     }
 
     /// <summary>

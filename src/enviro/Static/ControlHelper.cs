@@ -1,4 +1,5 @@
 using enviro.Models;
+using enviro.Services;
 
 namespace enviro.Static;
 
@@ -43,4 +44,43 @@ internal static class ControlHelper
 
         return null;
     }
+
+    /// <summary>
+    /// Resolves the scope that owns the given control: the nearest scope-carrying ancestor's
+    /// <see cref="Control.Tag"/> through the service's fail-closed mapping. A control with no
+    /// scope-carrying ancestor yields null — never a default scope.
+    /// </summary>
+    /// <param name="control">The control whose scope is wanted (typically a DataGridView).</param>
+    /// <param name="env">The store the scope is resolved on.</param>
+    /// <returns>The grid's scope, or null when no ancestor carries one.</returns>
+    public static IEnvScope? GetScope(Control control, IEnvService env) =>
+        GetTabType(control) is { } type ? env.GetScope(type) : null;
+
+    /// <summary>
+    /// Whether a name/value pair matches the filter text in either field, case-insensitive.
+    /// Empty text matches everything. Shared by the main grids and the review window, which
+    /// filter rows by name and value alike.
+    /// </summary>
+    /// <param name="name">The row's name.</param>
+    /// <param name="value">The row's value.</param>
+    /// <param name="text">The trimmed filter text, possibly empty.</param>
+    /// <returns>True when the name or value contains the text, ignoring case.</returns>
+    public static bool MatchesFilter(string name, string value, string text) =>
+        text.Length == 0
+        || name.Contains(text, StringComparison.OrdinalIgnoreCase)
+        || value.Contains(text, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Esc empties the filter box instead of doing nothing.
+    /// </summary>
+    /// <param name="filter">The filter box the handler is attached to.</param>
+    public static void AttachEscClear(TextBox filter) =>
+        filter.KeyDown += (_, e) =>
+        {
+            if (e.KeyCode == Keys.Escape)
+            {
+                filter.Clear();
+                e.SuppressKeyPress = true;
+            }
+        };
 }

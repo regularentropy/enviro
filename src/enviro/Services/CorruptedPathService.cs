@@ -156,8 +156,8 @@ internal sealed class CorruptedPathService : ICorruptedPathService
     /// <inheritdoc />
     public void RequestScanAll()
     {
-        RequestScan(_env.User);
-        RequestScan(_env.Machine);
+        foreach (var scope in _env.Scopes)
+            RequestScan(scope);
     }
 
     /// <inheritdoc />
@@ -175,7 +175,7 @@ internal sealed class CorruptedPathService : ICorruptedPathService
     {
         Cancel();
 
-        foreach (var scope in new[] { _env.User, _env.Machine })
+        foreach (var scope in _env.Scopes)
         {
             foreach (var row in scope.Rows.OfType<EnvModel>())
                 row.IsCorrupted = false;

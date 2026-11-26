@@ -1,7 +1,6 @@
 ﻿using enviro.Static;
 using enviro.Services;
 using System.ComponentModel;
-using System.Diagnostics;
 
 namespace enviro.Forms;
 
@@ -18,7 +17,7 @@ internal partial class UpdateForm : Form
 
         // The release URL arrives from the GitHub response, so only a plain http(s) address may reach
         // the shell; anything else leaves the action unavailable instead of a dead click or a crash.
-        openReleaseButton.Enabled = IsOpenableUrl(_updateResponse.LastReleaseURL);
+        openReleaseButton.Enabled = ShellOpen.IsHttpUrl(_updateResponse.LastReleaseURL);
 
         // This is a normal window, so it shows a title-bar icon; use the app's icon instead of the
         // WinForms default.
@@ -53,47 +52,19 @@ internal partial class UpdateForm : Form
 
     private void openReleaseButton_Click(object sender, EventArgs e)
     {
-        OpenUrl(_updateResponse.LastReleaseURL);
+        ShellOpen.OpenUrl(_updateResponse.LastReleaseURL, _log, "Updater");
     }
 
     private void releaseNotesTextBox_LinkClicked(object sender, LinkClickedEventArgs e)
     {
         // The notes are untrusted text and the label hides where the click really goes, so a link from
         // them names its target before anything reaches the shell.
-        if (e.LinkText is not { } url || !IsOpenableUrl(url))
+        if (e.LinkText is not { } url || !ShellOpen.IsHttpUrl(url))
             return;
 
         if (DialogHelper.ShowConfirm($"Open this address in your browser?\n\n{url}", "Open link") != DialogResult.OK)
             return;
 
-        OpenUrl(url);
+        ShellOpen.OpenUrl(url, _log, "Updater");
     }
-
-    /// <summary>
-    /// Opens <paramref name="url"/> in the default browser.
-    /// </summary>
-    /// <param name="url">The address to open; anything that is not an absolute http or https URI is ignored.</param>
-    private void OpenUrl(string? url)
-    {
-        if (url is null || !IsOpenableUrl(url))
-            return;
-
-        try
-        {
-            Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
-        }
-        catch (Exception ex) when (ex is Win32Exception or InvalidOperationException or FileNotFoundException)
-        {
-            // No default browser, or the shell refused the launch: a friendly notice, not the global crash dialog.
-            _log.Error($"Could not open '{url}' from the update dialog.", ex);
-            DialogHelper.ShowInfo("The link could not be opened in your browser.", "Updater");
-        }
-    }
-
-    /// <summary>
-    /// Determines whether <paramref name="url"/> is an absolute http or https URI that is safe to open
-    /// through the shell.
-    /// </summary>
-    private static bool IsOpenableUrl(string url) =>
-        Uri.TryCreate(url, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https";
 }

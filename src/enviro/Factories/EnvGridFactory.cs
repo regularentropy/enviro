@@ -251,7 +251,7 @@ internal sealed class EnvGridFactory : IEnvGridFactory
 
             // The same guarded edit as the toolbar, the context menu and the shortcuts: the scope
             // comes from the grid's tab, so no elevation decision is taken from this factory.
-            RowActionHelper.Edit(grid, af);
+            RowActionHelper.Edit(grid, env, af);
         };
 
         grid.MouseClick += (s, e) =>
@@ -344,17 +344,14 @@ internal sealed class EnvGridFactory : IEnvGridFactory
         var column = grid.Columns.Cast<DataGridViewColumn>()
             .FirstOrDefault(c => c.DataPropertyName == propertyName);
 
-        if (column is null || ControlHelper.GetTabType(grid) is not { } type)
+        if (column is null || ControlHelper.GetScope(grid, env) is not { } scope)
             return;
 
-        env.GetScope(type).Sort(
+        scope.Sort(
             propertyName,
             descending ? ListSortDirection.Descending : ListSortDirection.Ascending);
 
-        foreach (DataGridViewColumn col in grid.Columns)
-            col.HeaderCell.SortGlyphDirection = SortOrder.None;
-
-        column.HeaderCell.SortGlyphDirection = descending ? SortOrder.Descending : SortOrder.Ascending;
+        GridStyleHelper.ApplySortGlyph(grid, column, descending ? SortOrder.Descending : SortOrder.Ascending);
 
         ApplyFilter(grid);
     }
@@ -371,9 +368,9 @@ internal sealed class EnvGridFactory : IEnvGridFactory
         var text = FilterOf(grid)?.Text.Trim() ?? string.Empty;
 
         // One predicate for the guard and the loop: drift-only can hide the current row even with
-        // an empty text filter (Matches is true for empty text), and hiding the currency manager's
-        // row throws.
-        bool Visible(EnvModel m) => Matches(m, text) && (!driftOnly || m.IsDrifted);
+        // an empty text filter (MatchesFilter is true for empty text), and hiding the currency
+        // manager's row throws.
+        bool Visible(EnvModel m) => ControlHelper.MatchesFilter(m.Name, m.Path, text) && (!driftOnly || m.IsDrifted);
 
         if (text.Length == 0 && !driftOnly)
         {
@@ -481,17 +478,6 @@ internal sealed class EnvGridFactory : IEnvGridFactory
 
         return sb.ToString().TrimEnd('\n');
     }
-
-    /// <summary>
-    /// Checks whether a variable matches the filter text in its name or value. An empty text
-    /// matches everything.
-    /// </summary>
-    /// <param name="model">The variable to test.</param>
-    /// <param name="text">The trimmed filter text, possibly empty.</param>
-    /// <returns>True when the name or value contains the text, ignoring case.</returns>
-    private static bool Matches(EnvModel model, string text) =>
-        model.Name.Contains(text, StringComparison.OrdinalIgnoreCase)
-        || model.Path.Contains(text, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
     /// Moves the selection to the first visible row when the previous one was filtered out.

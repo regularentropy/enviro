@@ -71,7 +71,7 @@ internal sealed class ContextMenuFactory : IContextMenuFactory
 
         // Restore/Reset are ungated in-memory operations, but they still belong to the grid's scope;
         // a control without one denies them like every other mutation.
-        var scope = ControlHelper.GetTabType(grid) is { } type ? _env.GetScope(type) : null;
+        var scope = ControlHelper.GetScope(grid, _env);
 
         if (scope is not null && selectedCount <= 1)
         {
@@ -84,7 +84,7 @@ internal sealed class ContextMenuFactory : IContextMenuFactory
         if (canMutate)
         {
             if (selectedCount <= 1)
-                cms.Items.Add("Edit", null, (_, _) => RowActionHelper.Edit(grid, _entryFormFactory));
+                cms.Items.Add("Edit", null, (_, _) => RowActionHelper.Edit(grid, _env, _entryFormFactory));
 
             cms.Items.Add(
                 selectedCount > 1 ? $"Delete {selectedCount} variables" : "Delete",
@@ -106,15 +106,7 @@ internal sealed class ContextMenuFactory : IContextMenuFactory
             cms.Items.Add("Copy original path", null, (_, _) => ClipboardHelper.CopyText(pm.OriginalPath));
 
         // The Registry Editor is scope-level, not row-level, so it stays in a multi-selection.
-        if (ControlHelper.GetTabType(grid) is { } regeditScope)
-        {
-            cms.Items.Add(new ToolStripSeparator());
-            cms.Items.Add("Open in Registry Editor", null, (_, _) =>
-            {
-                if (!RegeditHelper.OpenInRegedit(regeditScope))
-                    DialogHelper.ShowError($"Could not open the registry key {RegeditHelper.KeyPath(regeditScope)} in Registry Editor.", "Registry Editor");
-            });
-        }
+        AddRegeditItem(cms, grid, separator: true);
 
         // Only a drifted row carries the live value the registry holds instead of the baseline.
         if (selectedCount <= 1 && pm.IsDrifted)
@@ -148,16 +140,33 @@ internal sealed class ContextMenuFactory : IContextMenuFactory
             return null;
 
         var cms = new ContextMenuStrip();
-        cms.Items.Add("Create", null, (_, _) => RowActionHelper.Create(grid, _entryFormFactory));
+        cms.Items.Add("Create", null, (_, _) => RowActionHelper.Create(grid, _env, _entryFormFactory));
 
-        if (ControlHelper.GetTabType(grid) is { } regeditScope)
-            cms.Items.Add("Open in Registry Editor", null, (_, _) =>
-            {
-                if (!RegeditHelper.OpenInRegedit(regeditScope))
-                    DialogHelper.ShowError($"Could not open the registry key {RegeditHelper.KeyPath(regeditScope)} in Registry Editor.", "Registry Editor");
-            });
+        AddRegeditItem(cms, grid, separator: false);
 
         return cms;
+    }
+
+    /// <summary>
+    /// Adds the scope-level "Open in Registry Editor" item, which both menus carry; a grid
+    /// without a scope-carrying ancestor gets nothing.
+    /// </summary>
+    /// <param name="cms">The menu the item is added to.</param>
+    /// <param name="grid">The grid whose scope the Registry Editor is opened on.</param>
+    /// <param name="separator">Whether a separator is added before the item (the row menu groups it).</param>
+    private static void AddRegeditItem(ContextMenuStrip cms, DataGridView grid, bool separator)
+    {
+        if (ControlHelper.GetTabType(grid) is not { } scope)
+            return;
+
+        if (separator)
+            cms.Items.Add(new ToolStripSeparator());
+
+        cms.Items.Add("Open in Registry Editor", null, (_, _) =>
+        {
+            if (!RegeditHelper.OpenInRegedit(scope))
+                DialogHelper.ShowError($"Could not open the registry key {RegeditHelper.KeyPath(scope)} in Registry Editor.", "Registry Editor");
+        });
     }
 
     /// <summary>

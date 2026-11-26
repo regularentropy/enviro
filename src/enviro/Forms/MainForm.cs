@@ -289,8 +289,7 @@ internal partial class MainForm : Form
     {
         // Kept for this process tree only: the elevated instance reads it from its command line,
         // so nothing is persisted and a later launch (or a reboot) starts centred.
-        var bounds = WindowState == FormWindowState.Normal ? Bounds : RestoreBounds;
-        var maximized = WindowState == FormWindowState.Maximized;
+        var bounds = WindowGeometry.CurrentBounds(this, out var maximized);
 
         ProcessStartInfo proc = new()
         {
@@ -420,15 +419,9 @@ internal partial class MainForm : Form
                 continue;
 
             if (_gridFactory.FilterOf(grid) is { } filter)
-                filter.Text = type == EnvironmentalVariableType.User
-                    ? _configService.Config.UserFilter
-                    : _configService.Config.MachineFilter;
+                filter.Text = FilterFor(type);
 
-            var sort = type == EnvironmentalVariableType.User
-                ? _configService.Config.UserSort
-                : _configService.Config.MachineSort;
-
-            if (sort is not null)
+            if (SortFor(type) is { } sort)
                 _gridFactory.RestoreSort(grid, sort.Property, sort.Descending);
         }
 
@@ -441,10 +434,10 @@ internal partial class MainForm : Form
     /// </summary>
     private void PersistViewState()
     {
-        var bounds = WindowState == FormWindowState.Normal ? Bounds : RestoreBounds;
+        var bounds = WindowGeometry.CurrentBounds(this, out var maximized);
 
         _configService.Config.WindowBounds = new WindowBounds(bounds.X, bounds.Y, bounds.Width, bounds.Height);
-        _configService.Config.WindowMaximized = WindowState == FormWindowState.Maximized;
+        _configService.Config.WindowMaximized = maximized;
         _configService.Config.ActiveTab = AllTab.SelectedIndex;
 
         foreach (var tab in AllTab.TabPages.Cast<TabPage>())
@@ -453,25 +446,59 @@ internal partial class MainForm : Form
                 || tab.Controls.OfType<DataGridView>().FirstOrDefault() is not { } grid)
                 continue;
 
-            var filter = _gridFactory.FilterOf(grid)?.Text.Trim() ?? string.Empty;
-
-            if (type == EnvironmentalVariableType.User)
-                _configService.Config.UserFilter = filter;
-            else
-                _configService.Config.MachineFilter = filter;
+            SetFilter(type, _gridFactory.FilterOf(grid)?.Text.Trim() ?? string.Empty);
 
             var sorted = grid.Columns.Cast<DataGridViewColumn>()
                 .FirstOrDefault(c => c.HeaderCell.SortGlyphDirection != SortOrder.None);
 
-            var sort = sorted is { DataPropertyName: { Length: > 0 } property }
+            SetSort(type, sorted is { DataPropertyName: { Length: > 0 } property }
                 ? new SortPreference(property, sorted.HeaderCell.SortGlyphDirection == SortOrder.Descending)
-                : null;
-
-            if (type == EnvironmentalVariableType.User)
-                _configService.Config.UserSort = sort;
-            else
-                _configService.Config.MachineSort = sort;
+                : null);
         }
+    }
+
+    /// <summary>
+    /// The persisted filter text of one scope.
+    /// </summary>
+    /// <param name="type">The scope whose filter is read.</param>
+    private string FilterFor(EnvironmentalVariableType type) =>
+        type == EnvironmentalVariableType.User
+            ? _configService.Config.UserFilter
+            : _configService.Config.MachineFilter;
+
+    /// <summary>
+    /// Writes one scope's filter text into the config.
+    /// </summary>
+    /// <param name="type">The scope whose filter is written.</param>
+    /// <param name="value">The filter text to persist.</param>
+    private void SetFilter(EnvironmentalVariableType type, string value)
+    {
+        if (type == EnvironmentalVariableType.User)
+            _configService.Config.UserFilter = value;
+        else
+            _configService.Config.MachineFilter = value;
+    }
+
+    /// <summary>
+    /// The persisted sort of one scope, or null when its grid is in list order.
+    /// </summary>
+    /// <param name="type">The scope whose sort is read.</param>
+    private SortPreference? SortFor(EnvironmentalVariableType type) =>
+        type == EnvironmentalVariableType.User
+            ? _configService.Config.UserSort
+            : _configService.Config.MachineSort;
+
+    /// <summary>
+    /// Writes one scope's sort into the config.
+    /// </summary>
+    /// <param name="type">The scope whose sort is written.</param>
+    /// <param name="value">The sort to persist, or null for list order.</param>
+    private void SetSort(EnvironmentalVariableType type, SortPreference? value)
+    {
+        if (type == EnvironmentalVariableType.User)
+            _configService.Config.UserSort = value;
+        else
+            _configService.Config.MachineSort = value;
     }
 
     /// <summary>
@@ -795,7 +822,7 @@ internal partial class MainForm : Form
     private void CreateEntryClicked(object? sender, EventArgs e)
     {
         if (GetActiveGrid() is { } grid)
-            RowActionHelper.Create(grid, _entryFormFactory);
+            RowActionHelper.Create(grid, _envService, _entryFormFactory);
     }
 
     /// <summary>
@@ -993,7 +1020,7 @@ internal partial class MainForm : Form
     private void EditEntryClicked(object? sender, EventArgs e)
     {
         if (GetActiveGrid() is { } grid)
-            RowActionHelper.Edit(grid, _entryFormFactory);
+            RowActionHelper.Edit(grid, _envService, _entryFormFactory);
     }
 
     private void DeleteEntryClicked(object? sender, EventArgs e)
@@ -1053,7 +1080,7 @@ internal partial class MainForm : Form
         using var batch = _undoHistory.BeginBatch();
         var count = 0;
 
-        foreach (var scope in new[] { _envService.User, _envService.Machine })
+        foreach (var scope in _envService.Scopes)
         {
             foreach (var row in scope.Rows.OfType<EnvModel>().Where(m => m.IsDrifted).ToList())
             {
@@ -1078,7 +1105,7 @@ internal partial class MainForm : Form
         var reverted = 0;
         var failed = 0;
 
-        foreach (var scope in new[] { _envService.User, _envService.Machine })
+        foreach (var scope in _envService.Scopes)
         {
             foreach (var row in scope.Rows.OfType<EnvModel>().Where(m => m.IsDrifted).ToList())
             {

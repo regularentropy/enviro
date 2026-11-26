@@ -28,6 +28,12 @@ internal interface IEnvService
     IEnvScope GetScope(EnvironmentalVariableType type);
 
     /// <summary>
+    /// Both scopes in fixed order — <see cref="User"/>, then <see cref="Machine"/> — for the
+    /// loops that span the whole workspace (scan-all, overlay clear, bulk drift actions).
+    /// </summary>
+    IReadOnlyList<IEnvScope> Scopes { get; }
+
+    /// <summary>
     /// Determines whether any environmental variables have been modified.
     /// </summary>
     /// <returns>True if there are changes, false otherwise.</returns>
@@ -964,6 +970,11 @@ internal sealed class EnvService : IEnvService
     /// Gets the machine-level scope.
     /// </summary>
     public IEnvScope Machine => machine;
+
+    /// <summary>
+    /// Both scopes in fixed order (User, then Machine).
+    /// </summary>
+    public IReadOnlyList<IEnvScope> Scopes => [user, machine];
 
     /// <summary>
     /// Gets the scope that owns the rows of the given variable type.

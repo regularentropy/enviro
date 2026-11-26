@@ -44,6 +44,21 @@ internal static class WindowGeometry
     }
 
     /// <summary>
+    /// The window's current bounds — <see cref="Form.RestoreBounds"/> while maximized, the normal
+    /// <see cref="Form.Bounds"/> otherwise — together with whether it is maximized. One read for
+    /// the two places that hand the geometry on: the elevation restart's command line and the
+    /// persisted view state.
+    /// </summary>
+    /// <param name="form">The window whose geometry is read.</param>
+    /// <param name="maximized">Whether the window is currently maximized.</param>
+    /// <returns>The bounds the window should be recreated with.</returns>
+    public static Rectangle CurrentBounds(Form form, out bool maximized)
+    {
+        maximized = form.WindowState == FormWindowState.Maximized;
+        return form.WindowState == FormWindowState.Normal ? form.Bounds : form.RestoreBounds;
+    }
+
+    /// <summary>
     /// Whether the passed bounds are plausible and fit entirely inside one of the given working areas.
     /// </summary>
     /// <param name="bounds">The rectangle to check.</param>

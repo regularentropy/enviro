@@ -1,7 +1,6 @@
 ﻿﻿using enviro.Services;
 using enviro.Static;
 using System.ComponentModel;
-using System.Diagnostics;
 
 namespace enviro;
 
@@ -50,18 +49,9 @@ internal partial class AboutForm : Form
 
     private void OpenLink(object? sender, LinkLabelLinkClickedEventArgs e)
     {
-        if (sender is not LinkLabel { Tag: string url })
-            return;
-
-        try
-        {
-            Process.Start(new ProcessStartInfo(url) { UseShellExecute = true });
-        }
-        catch (Exception ex) when (ex is Win32Exception or InvalidOperationException or FileNotFoundException)
-        {
-            // No default browser, or the shell refused the launch: a friendly notice, not the global crash dialog.
-            _log.Error($"Could not open About link '{url}'.", ex);
-            DialogHelper.ShowInfo("The link could not be opened in your browser.", "About");
-        }
+        // The link targets are metadata-derived https addresses; the shared opener still guards
+        // them, so no other scheme can reach the shell from here.
+        if (sender is LinkLabel { Tag: string url })
+            ShellOpen.OpenUrl(url, _log, "About");
     }
 }

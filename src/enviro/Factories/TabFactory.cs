@@ -63,14 +63,7 @@ internal sealed class TabFactory(IEnvGridFactory gridFactory) : ITabFactory
         filterRow.Controls.Add(count);
 
         // Esc empties the filter instead of doing nothing.
-        filter.KeyDown += (_, e) =>
-        {
-            if (e.KeyCode == Keys.Escape)
-            {
-                filter.Clear();
-                e.SuppressKeyPress = true;
-            }
-        };
+        ControlHelper.AttachEscClear(filter);
 
         // Fill first, then the top-docked controls: WinForms docks controls in reverse add order.
         tab.Controls.Add(grid);

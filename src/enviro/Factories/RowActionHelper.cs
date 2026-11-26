@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using enviro.Models;
 using enviro.Services;
 using enviro.Static;
@@ -11,32 +12,49 @@ namespace enviro.Factories;
 internal static class RowActionHelper
 {
     /// <summary>
+    /// Resolves the grid's scope and runs the mutation guard on it in one step: a control with
+    /// no scope-carrying ancestor fails closed, and a read-only scope shows the one dialog.
+    /// </summary>
+    /// <param name="grid">The grid that determines the scope.</param>
+    /// <param name="env">The store the scope is resolved on.</param>
+    /// <param name="scope">The grid's scope when the guard passed; null otherwise.</param>
+    /// <returns>True when the scope exists and accepts mutations in this session.</returns>
+    public static bool TryGetMutableScope(
+        DataGridView grid, IEnvService env, [NotNullWhen(true)] out IEnvScope? scope)
+    {
+        scope = ControlHelper.GetScope(grid, env);
+        return scope is not null && AdminChecker.ValidateTab(grid);
+    }
+
+    /// <summary>
     /// Opens the create dialog for the grid's scope.
     /// </summary>
     /// <param name="grid">The grid that determines the scope.</param>
+    /// <param name="env">The store that owns the scopes.</param>
     /// <param name="forms">The factory that builds the entry dialog.</param>
-    public static void Create(DataGridView grid, IActionFactory<EnvModel> forms)
+    public static void Create(DataGridView grid, IEnvService env, IActionFactory<EnvModel> forms)
     {
-        if (ControlHelper.GetTabType(grid) is not { } scope || !AdminChecker.ValidateTab(grid))
+        if (!TryGetMutableScope(grid, env, out var scope))
             return;
 
-        forms.Create(scope).ShowDialog();
+        forms.Create(scope.Type).ShowDialog();
     }
 
     /// <summary>
     /// Opens the edit dialog for the grid's current row.
     /// </summary>
     /// <param name="grid">The grid that holds the row and determines the scope.</param>
+    /// <param name="env">The store that owns the scopes.</param>
     /// <param name="forms">The factory that builds the entry dialog.</param>
-    public static void Edit(DataGridView grid, IActionFactory<EnvModel> forms)
+    public static void Edit(DataGridView grid, IEnvService env, IActionFactory<EnvModel> forms)
     {
-        if (ControlHelper.GetTabType(grid) is not { } scope || !AdminChecker.ValidateTab(grid))
+        if (!TryGetMutableScope(grid, env, out var scope))
             return;
 
         var model = ControlHelper.GetCurrentModel(grid);
 
         if (model is not null)
-            forms.Create(model, scope).ShowDialog();
+            forms.Create(model, scope.Type).ShowDialog();
     }
 
     /// <summary>
@@ -44,11 +62,11 @@ internal static class RowActionHelper
     /// A bulk delete is wrapped in one undo batch, so it is a single undo step like an import.
     /// </summary>
     /// <param name="grid">The grid that holds the rows and determines the scope.</param>
-    /// <param name="envService">The store that owns the scopes.</param>
+    /// <param name="env">The store that owns the scopes.</param>
     /// <param name="undoHistory">The history the batch is opened on.</param>
-    public static void Delete(DataGridView grid, IEnvService envService, IUndoHistory undoHistory)
+    public static void Delete(DataGridView grid, IEnvService env, IUndoHistory undoHistory)
     {
-        if (ControlHelper.GetTabType(grid) is not { } scope || !AdminChecker.ValidateTab(grid))
+        if (!TryGetMutableScope(grid, env, out var scope))
             return;
 
         var models = ControlHelper.GetSelectedModels(grid);
@@ -59,6 +77,6 @@ internal static class RowActionHelper
         using var batch = undoHistory.BeginBatch();
 
         foreach (var model in models)
-            envService.GetScope(scope).Delete(model);
+            scope.Delete(model);
     }
 }

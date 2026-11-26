@@ -69,14 +69,7 @@ internal sealed partial class VariableFileForm : Form
         // The review grid gets the same filter behaviour as the main grids: hide rows whose
         // name and value do not contain the text, Esc clears. Checkbox states are untouched.
         filterTextBox.TextChanged += (_, _) => ApplyFilter();
-        filterTextBox.KeyDown += (_, e) =>
-        {
-            if (e.KeyCode == Keys.Escape)
-            {
-                filterTextBox.Clear();
-                e.SuppressKeyPress = true;
-            }
-        };
+        ControlHelper.AttachEscClear(filterTextBox);
 
         // Multi-select bulk keys: Space toggles every selected row's checkbox (to the opposite
         // of the focused row's), Delete unchecks them. A single selected row keeps the checkbox
@@ -292,9 +285,7 @@ internal sealed partial class VariableFileForm : Form
         foreach (DataGridViewRow row in entriesGrid.Rows)
         {
             row.Visible = row.Tag is not VariableFileEntry entry
-                || text.Length == 0
-                || entry.Name.Contains(text, StringComparison.OrdinalIgnoreCase)
-                || entry.Value.Contains(text, StringComparison.OrdinalIgnoreCase);
+                || ControlHelper.MatchesFilter(entry.Name, entry.Value, text);
         }
 
         // The footer carries the match count while a filter is active, like the main grids.

@@ -30,6 +30,18 @@ public class EnvServiceTests
     }
 
     [Fact]
+    public void Scopes_lists_user_then_machine()
+    {
+        var service = NewService(out _);
+
+        Assert.Equal(
+            [EnvironmentalVariableType.User, EnvironmentalVariableType.Machine],
+            service.Scopes.Select(scope => scope.Type).ToArray());
+        Assert.Same(service.User, service.Scopes[0]);
+        Assert.Same(service.Machine, service.Scopes[1]);
+    }
+
+    [Fact]
     public void HasChanges_reflects_pending_rows_in_either_scope()
     {
         var service = NewService(out _);

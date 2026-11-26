@@ -154,7 +154,8 @@ public class RegFileServiceTests : IDisposable
         var (file, error) = _service.Read(path);
 
         Assert.Null(file);
-        Assert.Contains("64 MB", error);
+        Assert.Contains("The file is larger than 64 MB and was not read.", error);
+        Assert.StartsWith("The variables could not be processed:", error);
     }
 
     [Fact]

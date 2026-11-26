@@ -1,0 +1,100 @@
+using System.Text;
+using System.Text.Json;
+using enviro.Services;
+using enviro.Static;
+using Xunit;
+
+namespace enviro.Tests.Static;
+
+/// <summary>
+/// AtomicFile owns the shared file-IO plumbing: the atomic write, the recoverable-IO
+/// predicate, the 64 MB variable-file cap and the variable-file error envelope.
+/// </summary>
+public class AtomicFileTests : IDisposable
+{
+    private readonly string _dir = Path.Combine(Path.GetTempPath(), "enviro-atomic-" + Guid.NewGuid().ToString("N"));
+    private readonly FakeLog _log = new();
+
+    public AtomicFileTests() => Directory.CreateDirectory(_dir);
+
+    public void Dispose() => Directory.Delete(_dir, recursive: true);
+
+    private string TempFile(string name) => Path.Combine(_dir, name);
+
+    [Fact]
+    public void WriteText_writes_the_text_and_leaves_no_temp_file_behind()
+    {
+        var path = TempFile("out.txt");
+
+        AtomicFile.WriteText(path, "hello");
+
+        Assert.Equal("hello", File.ReadAllText(path));
+        Assert.False(File.Exists(path + ".tmp"));
+    }
+
+    [Fact]
+    public void WriteText_overwrites_an_existing_file()
+    {
+        var path = TempFile("out.txt");
+        File.WriteAllText(path, "old");
+
+        AtomicFile.WriteText(path, "new");
+
+        Assert.Equal("new", File.ReadAllText(path));
+        Assert.False(File.Exists(path + ".tmp"));
+    }
+
+    [Fact]
+    public void WriteText_defaults_to_utf8_without_a_bom()
+    {
+        var path = TempFile("out.txt");
+
+        AtomicFile.WriteText(path, "ä");
+
+        Assert.Equal([0xC3, 0xA4], File.ReadAllBytes(path)); // 'ä' in UTF-8, no BOM
+    }
+
+    [Fact]
+    public void WriteText_honours_an_explicit_encoding()
+    {
+        var path = TempFile("out.reg");
+
+        AtomicFile.WriteText(path, "ab", Encoding.Unicode);
+
+        Assert.Equal([0xFF, 0xFE, (byte)'a', 0, (byte)'b', 0], File.ReadAllBytes(path)); // UTF-16LE with BOM
+    }
+
+    [Theory]
+    [InlineData(typeof(IOException), true)]
+    [InlineData(typeof(FileNotFoundException), true)] // an IOException subclass
+    [InlineData(typeof(UnauthorizedAccessException), true)]
+    [InlineData(typeof(JsonException), true)]
+    [InlineData(typeof(NotSupportedException), true)]
+    [InlineData(typeof(ArgumentException), true)]
+    [InlineData(typeof(InvalidOperationException), false)]
+    public void IsRecoverableIo_is_the_union_of_the_recoverable_failures(Type type, bool expected) =>
+        Assert.Equal(expected, AtomicFile.IsRecoverableIo((Exception)Activator.CreateInstance(type)!));
+
+    [Fact]
+    public void MaxFileBytes_is_the_64_mb_read_cap()
+    {
+        Assert.Equal(64L * 1024 * 1024, AtomicFile.MaxFileBytes);
+    }
+
+    [Fact]
+    public void DescribeFailure_builds_the_one_envelope_naming_the_file()
+    {
+        var message = AtomicFile.DescribeFailure(@"C:\x\vars.json", "The file is empty.");
+
+        Assert.Equal("The variables could not be processed:\nC:\\x\\vars.json\n\nThe file is empty.", message);
+    }
+
+    [Fact]
+    public void Fail_logs_the_reason_and_returns_the_envelope()
+    {
+        var message = AtomicFile.Fail(_log, "vars.reg", "The file is empty.");
+
+        Assert.Equal("The variables could not be processed:\nvars.reg\n\nThe file is empty.", message);
+        Assert.Equal(["Could not read variables from vars.reg: The file is empty."], _log.Entries);
+    }
+}

@@ -123,7 +123,21 @@ public class VariableFileServiceTests : IDisposable
         var (file, error) = _service.Read(path);
 
         Assert.Null(file);
-        Assert.Contains("64 MB", error);
+        Assert.Contains("The file is larger than 64 MB and was not read.", error);
+        Assert.StartsWith("The variables could not be processed:", error);
+    }
+
+    [Fact]
+    public void Save_returns_the_shared_failure_envelope_when_the_write_fails()
+    {
+        var path = Path.Combine(_dir, "bad\0name.json"); // NUL is rejected by the filesystem
+
+        var error = _service.Save(path, new VariableFile { Version = VariableFile.CurrentVersion });
+
+        Assert.NotNull(error);
+        Assert.StartsWith("The variables could not be processed:", error);
+        Assert.Contains(path, error);
+        Assert.Single(_log.Entries);
     }
 
     [Fact]

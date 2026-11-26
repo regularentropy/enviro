@@ -1,4 +1,5 @@
 ﻿using enviro.Models;
+using enviro.Static;
 using System.ComponentModel;
 using System.Text.Json;
 
@@ -90,11 +91,9 @@ internal class ConfigService : IConfigService
             // The folder need not exist yet, and the log must not be what creates it.
             Directory.CreateDirectory(Path.GetDirectoryName(ConfigPath)!);
 
-            var tempPath = ConfigPath + ".tmp";
-            File.WriteAllText(tempPath, JsonSerializer.Serialize(Config, JsonOptions));
-            File.Move(tempPath, ConfigPath, overwrite: true);
+            AtomicFile.WriteText(ConfigPath, JsonSerializer.Serialize(Config, JsonOptions));
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+        catch (Exception ex) when (AtomicFile.IsRecoverableIo(ex))
         {
             // Settings are not worth crashing the app on exit; the previous file stays intact.
             _log.Error($"Could not save settings to {ConfigPath}.", ex);
@@ -115,7 +114,7 @@ internal class ConfigService : IConfigService
             using var openStream = File.OpenRead(path);
             return JsonSerializer.Deserialize<ConfigModel>(openStream);
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+        catch (Exception ex) when (AtomicFile.IsRecoverableIo(ex))
         {
             // A missing file is the ordinary first run; anything else is worth an entry.
             if (ex is not FileNotFoundException)

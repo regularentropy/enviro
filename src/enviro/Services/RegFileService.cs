@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
 using enviro.Models;
+using enviro.Static;
 
 namespace enviro.Services;
 
@@ -23,14 +24,6 @@ internal sealed class RegFileService(IAppLog log, IVariableFileService variableF
     private const string Header = "Windows Registry Editor Version 5.00";
     internal const string UserSection = @"HKEY_CURRENT_USER\Environment";
     internal const string MachineSection = @"HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\Session Manager\Environment";
-
-    /// <summary>
-    /// Upper bound on the size of a file <see cref="Read"/> will parse, mirroring
-    /// <see cref="VariableFileService"/>: the length check reads metadata, so it is free, and a
-    /// crafted multi-gigabyte export is refused there instead of being decoded until the heap
-    /// runs out.
-    /// </summary>
-    private const long MaxFileBytes = 64 * 1024 * 1024;
 
     /// <summary>
     /// One value assignment: a quoted, escaped name, an equals sign and the encoded value.
@@ -59,8 +52,8 @@ internal sealed class RegFileService(IAppLog log, IVariableFileService variableF
 
             // Bound the read before decoding: a hostile file must not be read until the process
             // runs out of memory, so an oversized one is refused with the usual message.
-            if (stream.Length > MaxFileBytes)
-                return Fail(path, $"The file is larger than {MaxFileBytes / (1024 * 1024)} MB and was not read.");
+            if (stream.Length > AtomicFile.MaxFileBytes)
+                return (null, AtomicFile.Fail(log, path, $"The file is larger than {AtomicFile.MaxFileBytes / (1024 * 1024)} MB and was not read."));
 
             var bytes = new byte[stream.Length];
             for (var offset = 0; offset < bytes.Length;)
@@ -74,22 +67,22 @@ internal sealed class RegFileService(IAppLog log, IVariableFileService variableF
 
             text = DetectEncoding(bytes).GetString(bytes);
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException or ArgumentException)
+        catch (Exception ex) when (AtomicFile.IsRecoverableIo(ex))
         {
             log.Error($"Could not read variables from {path}.", ex);
-            return (null, DescribeFailure(path, ex.Message));
+            return (null, AtomicFile.DescribeFailure(path, ex.Message));
         }
 
         var lines = text.Replace("\r\n", "\n").Split('\n');
         var headerIndex = Array.FindIndex(lines, line => line.TrimStart(' ', '\uFEFF', '\t').Trim().Length > 0);
 
         if (headerIndex < 0)
-            return Fail(path, "The file is empty.");
+            return (null, AtomicFile.Fail(log, path, "The file is empty."));
 
         var header = lines[headerIndex].Trim().TrimStart('\uFEFF');
 
         if (header is not (Header or "REGEDIT4"))
-            return Fail(path, "The file is not a registry export (missing the 'Windows Registry Editor Version 5.00' or 'REGEDIT4' header).");
+            return (null, AtomicFile.Fail(log, path, "The file is not a registry export (missing the 'Windows Registry Editor Version 5.00' or 'REGEDIT4' header)."));
 
         return (ParseLogicalLines(path, lines[(headerIndex + 1)..]), null);
     }
@@ -99,15 +92,13 @@ internal sealed class RegFileService(IAppLog log, IVariableFileService variableF
     {
         try
         {
-            var tempPath = path + ".tmp";
-            File.WriteAllText(tempPath, Render(file), Encoding.Unicode);
-            File.Move(tempPath, path, overwrite: true);
+            AtomicFile.WriteText(path, Render(file), Encoding.Unicode);
             return null;
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException or ArgumentException)
+        catch (Exception ex) when (AtomicFile.IsRecoverableIo(ex))
         {
             log.Error($"Could not write variables to {path}.", ex);
-            return DescribeFailure(path, ex.Message);
+            return AtomicFile.DescribeFailure(path, ex.Message);
         }
     }
 
@@ -386,24 +377,4 @@ internal sealed class RegFileService(IAppLog log, IVariableFileService variableF
     /// <returns>True when the character must be written as hex(2) instead.</returns>
     private static bool IsControl(char character) => character is < (char)0x20 or (char)0x7F;
 
-    /// <summary>
-    /// Records a format failure that has no exception behind it.
-    /// </summary>
-    /// <param name="path">The file that was read.</param>
-    /// <param name="reason">The user-facing reason.</param>
-    /// <returns>No document, and the message to show.</returns>
-    private (VariableFile? File, string? Error) Fail(string path, string reason)
-    {
-        log.Error($"Could not read variables from {path}: {reason}");
-        return (null, DescribeFailure(path, reason));
-    }
-
-    /// <summary>
-    /// Builds the one error message the shell shows, naming the file.
-    /// </summary>
-    /// <param name="path">The file involved.</param>
-    /// <param name="reason">Why the operation failed.</param>
-    /// <returns>The user-facing message.</returns>
-    private static string DescribeFailure(string path, string reason) =>
-        $"The variables could not be processed:\n{path}\n\n{reason}";
 }

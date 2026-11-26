@@ -167,14 +167,6 @@ internal sealed class VariableFileService(IAppLog _log) : IVariableFileService
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
     };
 
-    /// <summary>
-    /// Upper bound on the size of a file <see cref="Read"/> will parse. The length check reads
-    /// metadata, so it is free; a crafted multi-gigabyte document is refused there instead of
-    /// being deserialised until the heap runs out. Real exports stay far below it (a 100k-entry
-    /// file is about 3 MB).
-    /// </summary>
-    private const long MaxFileBytes = 64 * 1024 * 1024;
-
     /// <inheritdoc />
     public VariableFile Snapshot(IEnvService service) =>
         new()
@@ -210,22 +202,22 @@ internal sealed class VariableFileService(IAppLog _log) : IVariableFileService
 
             // Bound the read before parsing: a hostile file must not be deserialised until the
             // process runs out of memory, so an oversized one is refused with the usual message.
-            if (stream.Length > MaxFileBytes)
-                return Fail(path, $"The file is larger than {MaxFileBytes / (1024 * 1024)} MB and was not read.");
+            if (stream.Length > AtomicFile.MaxFileBytes)
+                return (null, AtomicFile.Fail(_log, path, $"The file is larger than {AtomicFile.MaxFileBytes / (1024 * 1024)} MB and was not read."));
 
             file = JsonSerializer.Deserialize<VariableFile>(stream, JsonOptions);
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or NotSupportedException or ArgumentException)
+        catch (Exception ex) when (AtomicFile.IsRecoverableIo(ex))
         {
             _log.Error($"Could not read variables from {path}.", ex);
-            return (null, DescribeFailure(path, ex.Message));
+            return (null, AtomicFile.DescribeFailure(path, ex.Message));
         }
 
         if (file is null)
-            return Fail(path, "The file is empty.");
+            return (null, AtomicFile.Fail(_log, path, "The file is empty."));
 
         if (file.Version != VariableFile.CurrentVersion)
-            return Fail(path, $"Format version {file.Version} is not supported; this build reads version {VariableFile.CurrentVersion}.");
+            return (null, AtomicFile.Fail(_log, path, $"Format version {file.Version} is not supported; this build reads version {VariableFile.CurrentVersion}."));
 
         return (Normalise(file), null);
     }
@@ -235,15 +227,13 @@ internal sealed class VariableFileService(IAppLog _log) : IVariableFileService
     {
         try
         {
-            var tempPath = path + ".tmp";
-            File.WriteAllText(tempPath, JsonSerializer.Serialize(file, JsonOptions));
-            File.Move(tempPath, path, overwrite: true);
+            AtomicFile.WriteText(path, JsonSerializer.Serialize(file, JsonOptions));
             return null;
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or NotSupportedException or ArgumentException)
+        catch (Exception ex) when (AtomicFile.IsRecoverableIo(ex))
         {
             _log.Error($"Could not write variables to {path}.", ex);
-            return DescribeFailure(path, ex.Message);
+            return AtomicFile.DescribeFailure(path, ex.Message);
         }
     }
 
@@ -360,24 +350,4 @@ internal sealed class VariableFileService(IAppLog _log) : IVariableFileService
         return normalised;
     }
 
-    /// <summary>
-    /// Records a format failure that has no exception behind it.
-    /// </summary>
-    /// <param name="path">The file that was read.</param>
-    /// <param name="reason">The user-facing reason.</param>
-    /// <returns>No document, and the message to show.</returns>
-    private (VariableFile? File, string? Error) Fail(string path, string reason)
-    {
-        _log.Error($"Could not read variables from {path}: {reason}");
-        return (null, DescribeFailure(path, reason));
-    }
-
-    /// <summary>
-    /// Builds the one error message the shell shows, naming the file.
-    /// </summary>
-    /// <param name="path">The file involved.</param>
-    /// <param name="reason">Why the operation failed.</param>
-    /// <returns>The user-facing message.</returns>
-    private static string DescribeFailure(string path, string reason) =>
-        $"The variables could not be processed:\n{path}\n\n{reason}";
 }

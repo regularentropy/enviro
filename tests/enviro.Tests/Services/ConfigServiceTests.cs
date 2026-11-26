@@ -53,6 +53,35 @@ public class ConfigServiceTests : IDisposable
     }
 
     [Fact]
+    public void Save_writes_atomically_and_leaves_no_temp_file_behind()
+    {
+        var service = NewService();
+
+        service.Save();
+
+        Assert.True(File.Exists(_configPath));
+        Assert.False(File.Exists(_configPath + ".tmp"));
+    }
+
+    [Fact]
+    public void A_failed_save_logs_raises_SaveFailed_and_writes_nothing()
+    {
+        var blocker = Path.Combine(_dir, "blocker");
+        File.WriteAllText(blocker, "a file, not a directory");
+        var blockedPath = Path.Combine(blocker, "config.json");
+        var service = new ConfigService(_log, blockedPath);
+        _log.Entries.Clear(); // the unreadable path was already logged during Init
+
+        string? message = null;
+        service.SaveFailed += (_, m) => message = m;
+        service.Save();
+
+        Assert.Equal("Settings could not be saved; changes apply to this session only.", message);
+        Assert.Single(_log.Entries);
+        Assert.False(File.Exists(blockedPath));
+    }
+
+    [Fact]
     public void Editing_a_property_marks_the_config_dirty()
     {
         NewService().Save();
@@ -62,6 +91,20 @@ public class ConfigServiceTests : IDisposable
         clean.Config.Theme = ThemePreference.Light;
 
         Assert.True(clean.IsDirty);
+    }
+
+    [Fact]
+    public void An_unreadable_config_path_loads_defaults_and_logs_the_failure()
+    {
+        var blocker = Path.Combine(_dir, "blocker");
+        File.WriteAllText(blocker, "a file, not a directory");
+        var blockedPath = Path.Combine(blocker, "config.json");
+
+        var service = new ConfigService(_log, blockedPath);
+
+        Assert.True(service.Config.EnableCorruptedValidation); // defaults
+        Assert.True(service.IsDirty);
+        Assert.Single(_log.Entries); // not a missing file: worth an entry
     }
 
     [Fact]

@@ -1,5 +1,3 @@
-﻿using System.ComponentModel;
-using System.Runtime.CompilerServices;
 using System.Text.Json.Serialization;
 
 namespace enviro.Models;
@@ -39,7 +37,11 @@ internal sealed record WindowBounds(int X, int Y, int Width, int Height);
 /// </summary>
 internal sealed record SortPreference(string Property, bool Descending);
 
-internal class ConfigModel : INotifyPropertyChanged
+/// <summary>
+/// The persisted settings. New properties default sensibly, so an older config file without
+/// them still loads clean.
+/// </summary>
+internal class ConfigModel : ObservableObject
 {
     /// <summary>
     /// The window bounds to restore on the next start; null centres the window.
@@ -47,14 +49,7 @@ internal class ConfigModel : INotifyPropertyChanged
     public WindowBounds? WindowBounds
     {
         get;
-        set
-        {
-            if (field != value)
-            {
-                field = value;
-                OnPropertyChanged();
-            }
-        }
+        set => SetProperty(ref field, value);
     }
 
     /// <summary>
@@ -63,14 +58,7 @@ internal class ConfigModel : INotifyPropertyChanged
     public bool WindowMaximized
     {
         get;
-        set
-        {
-            if (field != value)
-            {
-                field = value;
-                OnPropertyChanged();
-            }
-        }
+        set => SetProperty(ref field, value);
     }
 
     /// <summary>
@@ -79,14 +67,7 @@ internal class ConfigModel : INotifyPropertyChanged
     public int ActiveTab
     {
         get;
-        set
-        {
-            if (field != value)
-            {
-                field = value;
-                OnPropertyChanged();
-            }
-        }
+        set => SetProperty(ref field, value);
     }
 
     /// <summary>
@@ -95,14 +76,7 @@ internal class ConfigModel : INotifyPropertyChanged
     public string UserFilter
     {
         get;
-        set
-        {
-            if (field != value)
-            {
-                field = value;
-                OnPropertyChanged();
-            }
-        }
+        set => SetProperty(ref field, value);
     } = string.Empty;
 
     /// <summary>
@@ -111,14 +85,7 @@ internal class ConfigModel : INotifyPropertyChanged
     public string MachineFilter
     {
         get;
-        set
-        {
-            if (field != value)
-            {
-                field = value;
-                OnPropertyChanged();
-            }
-        }
+        set => SetProperty(ref field, value);
     } = string.Empty;
 
     /// <summary>
@@ -127,14 +94,7 @@ internal class ConfigModel : INotifyPropertyChanged
     public SortPreference? UserSort
     {
         get;
-        set
-        {
-            if (field != value)
-            {
-                field = value;
-                OnPropertyChanged();
-            }
-        }
+        set => SetProperty(ref field, value);
     }
 
     /// <summary>
@@ -143,27 +103,13 @@ internal class ConfigModel : INotifyPropertyChanged
     public SortPreference? MachineSort
     {
         get;
-        set
-        {
-            if (field != value)
-            {
-                field = value;
-                OnPropertyChanged();
-            }
-        }
+        set => SetProperty(ref field, value);
     }
 
     public bool EnableCorruptedValidation
     {
         get;
-        set
-        {
-            if (field != value)
-            {
-                field = value;
-                OnPropertyChanged();
-            }
-        }
+        set => SetProperty(ref field, value);
     }
 
     /// <summary>
@@ -173,21 +119,6 @@ internal class ConfigModel : INotifyPropertyChanged
     public ThemePreference Theme
     {
         get;
-        set
-        {
-            if (field != value)
-            {
-                field = value;
-                OnPropertyChanged();
-            }
-        }
-    }
-
-    public event PropertyChangedEventHandler? PropertyChanged;
-
-    // New properties default sensibly, so an older config file without them still loads clean.
-    protected void OnPropertyChanged([CallerMemberName] string propertyName = null)
-    {
-        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
+        set => SetProperty(ref field, value);
     }
 }

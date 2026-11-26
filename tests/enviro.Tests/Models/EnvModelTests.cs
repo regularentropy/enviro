@@ -31,4 +31,22 @@ public class EnvModelTests
 
         Assert.Equal(["Name", "Path", "State", "IsCorrupted"], fired);
     }
+
+    [Theory]
+    [InlineData("foo", "FOO", true)]
+    [InlineData("FOO", "foo", true)]
+    [InlineData("foo", "bar", false)]
+    [InlineData("foo", " foo", false)] // no trimming
+    [InlineData(null, null, true)]
+    public void SameName_is_the_case_insensitive_name_identity(string? a, string? b, bool expected) =>
+        Assert.Equal(expected, EnvModel.SameName(a, b));
+
+    [Fact]
+    public void NameComparer_gives_name_indexes_the_case_insensitive_identity()
+    {
+        var index = new Dictionary<string, int>(EnvModel.NameComparer) { ["FOO"] = 1 };
+
+        Assert.True(index.ContainsKey("foo"));
+        Assert.False(index.ContainsKey("fo"));
+    }
 }

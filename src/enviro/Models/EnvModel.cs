@@ -1,20 +1,31 @@
-﻿using System.ComponentModel;
-
 namespace enviro.Models;
 
-internal class EnvModel : INotifyPropertyChanged
+/// <summary>
+/// One observable environment-variable row. All transitions are imposed by the row's
+/// <c>IEnvScope</c>, the grid factory or the adapter; the model only raises change notifications.
+/// </summary>
+internal class EnvModel : ObservableObject
 {
+    /// <summary>
+    /// The one name-identity rule for variables: names compare case-insensitively
+    /// (<see cref="StringComparison.OrdinalIgnoreCase"/>), matching Windows variable-name semantics.
+    /// Lookups, duplicate checks and rename collisions all go through it.
+    /// </summary>
+    public static readonly StringComparer NameComparer = StringComparer.OrdinalIgnoreCase;
+
+    /// <summary>
+    /// Case-insensitive name equality; the single comparison behind <c>IEnvScope</c> lookups,
+    /// duplicate checks and rename collisions. See <see cref="NameComparer"/>.
+    /// </summary>
+    /// <param name="a">One name.</param>
+    /// <param name="b">The other name.</param>
+    /// <returns>True when the names are the same variable name.</returns>
+    public static bool SameName(string? a, string? b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
+
     public string Name
     {
         get;
-        set
-        {
-            if (field != value)
-            {
-                field = value;
-                OnPropertyChanged(nameof(Name));
-            }
-        }
+        set => SetProperty(ref field, value);
     }
 
     /// <summary>
@@ -24,53 +35,25 @@ internal class EnvModel : INotifyPropertyChanged
     public string OriginalName
     {
         get;
-        set
-        {
-            if (field != value)
-            {
-                field = value;
-                OnPropertyChanged(nameof(OriginalName));
-            }
-        }
+        set => SetProperty(ref field, value);
     }
 
     public string Path
     {
         get;
-        set
-        {
-            if (field != value)
-            {
-                field = value;
-                OnPropertyChanged(nameof(Path));
-            }
-        }
+        set => SetProperty(ref field, value);
     }
 
     public string OriginalPath
     {
         get;
-        set
-        {
-            if (field != value)
-            {
-                field = value;
-                OnPropertyChanged(nameof(OriginalPath));
-            }
-        }
+        set => SetProperty(ref field, value);
     }
 
     public EnvironmentalVariableState State
     {
         get;
-        set
-        {
-            if (field != value)
-            {
-                field = value;
-                OnPropertyChanged(nameof(State));
-            }
-        }
+        set => SetProperty(ref field, value);
     }
 
     /// <summary>
@@ -80,14 +63,7 @@ internal class EnvModel : INotifyPropertyChanged
     public bool IsCorrupted
     {
         get;
-        set
-        {
-            if (field != value)
-            {
-                field = value;
-                OnPropertyChanged(nameof(IsCorrupted));
-            }
-        }
+        set => SetProperty(ref field, value);
     }
 
     /// <summary>
@@ -98,14 +74,7 @@ internal class EnvModel : INotifyPropertyChanged
     public bool IsDrifted
     {
         get;
-        set
-        {
-            if (field != value)
-            {
-                field = value;
-                OnPropertyChanged(nameof(IsDrifted));
-            }
-        }
+        set => SetProperty(ref field, value);
     }
 
     /// <summary>
@@ -115,20 +84,6 @@ internal class EnvModel : INotifyPropertyChanged
     public string? LiveValue
     {
         get;
-        set
-        {
-            if (field != value)
-            {
-                field = value;
-                OnPropertyChanged(nameof(LiveValue));
-            }
-        }
-    }
-
-    public event PropertyChangedEventHandler? PropertyChanged;
-
-    protected virtual void OnPropertyChanged(string propertyName)
-    {
-        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
+        set => SetProperty(ref field, value);
     }
 }

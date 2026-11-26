@@ -25,10 +25,8 @@ internal partial class PathEntriesControl : UserControl
     /// <summary>True when the variable was deleted outside enviro, so every segment is drifted.</summary>
     private bool _driftAll;
 
-    private const int UndoLimit = 100;
-
-    private readonly Stack<SegmentDelta> _undo = [];
-    private readonly Stack<SegmentDelta> _redo = [];
+    private readonly BoundedStack<SegmentDelta> _undo = new();
+    private readonly BoundedStack<SegmentDelta> _redo = new();
 
     /// <summary>
     /// The cell being edited and its value at edit start, so a committed edit records one delta.
@@ -174,10 +172,9 @@ internal partial class PathEntriesControl : UserControl
     /// </summary>
     public void Undo()
     {
-        if (_undo.Count == 0)
+        if (!_undo.TryPop(out var delta))
             return;
 
-        var delta = _undo.Pop();
         _redo.Push(delta);
         Apply(delta, forward: false);
     }
@@ -187,10 +184,9 @@ internal partial class PathEntriesControl : UserControl
     /// </summary>
     public void Redo()
     {
-        if (_redo.Count == 0)
+        if (!_redo.TryPop(out var delta))
             return;
 
-        var delta = _redo.Pop();
         _undo.Push(delta);
         Apply(delta, forward: true);
     }
@@ -238,25 +234,7 @@ internal partial class PathEntriesControl : UserControl
     private void Push(SegmentDelta delta)
     {
         _undo.Push(delta);
-
-        if (_undo.Count > UndoLimit)
-            TrimOldest(_undo);
-
         _redo.Clear();
-    }
-
-    /// <summary>
-    /// Drops the oldest entry of a stack that grew past the limit. A stack has no random access,
-    /// so trimming the bottom rebuilds it; <see cref="Stack{T}.ToArray"/> copies newest first.
-    /// </summary>
-    /// <param name="stack">The over-limit stack.</param>
-    private static void TrimOldest(Stack<SegmentDelta> stack)
-    {
-        var entries = stack.ToArray();
-        stack.Clear();
-
-        for (var i = entries.Length - 2; i >= 0; i--)
-            stack.Push(entries[i]);
     }
 
     private void InsertRow(int index, string? value)

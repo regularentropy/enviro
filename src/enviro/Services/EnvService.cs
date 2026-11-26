@@ -515,7 +515,7 @@ internal sealed class EnvScope(EnvironmentalVariableType type, IUndoHistory hist
     /// <param name="newRows">The rows the live system holds but the workspace does not.</param>
     public void AddExternal(IReadOnlyList<EnvModel> newRows)
     {
-        var byName = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var byName = new HashSet<string>(EnvModel.NameComparer);
 
         foreach (var row in rows)
         {
@@ -644,7 +644,7 @@ internal sealed class EnvScope(EnvironmentalVariableType type, IUndoHistory hist
         // it makes a large file quadratic (a 100k-entry import took 85 s on the UI thread). Rows
         // added below are put into the index too, so a name repeated later in the same file still
         // resolves to the row this batch created.
-        var byName = new Dictionary<string, EnvModel>(StringComparer.OrdinalIgnoreCase);
+        var byName = new Dictionary<string, EnvModel>(EnvModel.NameComparer);
 
         foreach (var row in rows)
             byName[row.Name] = row;
@@ -667,7 +667,7 @@ internal sealed class EnvScope(EnvironmentalVariableType type, IUndoHistory hist
                     // Importing it cancels a pending edit or deletion, so the row returns to
                     // Unchanged instead of staying dirty with a value that would change nothing.
                     if (existing.State != EnvironmentalVariableState.Added
-                        && string.Equals(existing.OriginalName, name, StringComparison.OrdinalIgnoreCase)
+                        && EnvModel.SameName(existing.OriginalName, name)
                         && string.Equals(existing.OriginalPath, value, StringComparison.Ordinal))
                     {
                         if (existing.State != EnvironmentalVariableState.Unchanged)
@@ -813,7 +813,7 @@ internal sealed class EnvScope(EnvironmentalVariableType type, IUndoHistory hist
     /// <param name="name">The name to check.</param>
     /// <returns>True if a variable with the same name exists.</returns>
     public bool Contains(string name) =>
-        rows.Any(c => string.Equals(c.Name, name, StringComparison.OrdinalIgnoreCase));
+        rows.Any(c => EnvModel.SameName(c.Name, name));
 
     /// <summary>
     /// Finds an environmental variable by name in this scope.
@@ -821,7 +821,7 @@ internal sealed class EnvScope(EnvironmentalVariableType type, IUndoHistory hist
     /// <param name="name">The name to search for.</param>
     /// <returns>The model if found, null otherwise.</returns>
     public EnvModel? GetByName(string name) =>
-        rows.FirstOrDefault(s => string.Equals(s.Name, name, StringComparison.OrdinalIgnoreCase));
+        rows.FirstOrDefault(s => EnvModel.SameName(s.Name, name));
 
     /// <summary>
     /// Resets a modified environmental variable to its baseline: the original name and value.

@@ -130,13 +130,8 @@ internal sealed record RowFields(
 /// </summary>
 internal sealed class UndoHistory : IUndoHistory
 {
-    /// <summary>
-    /// How many changes the undo stack keeps; the oldest is dropped beyond it.
-    /// </summary>
-    private const int Limit = 100;
-
-    private readonly Stack<UndoEntry> _undo = [];
-    private readonly Stack<UndoEntry> _redo = [];
+    private readonly BoundedStack<UndoEntry> _undo = new();
+    private readonly BoundedStack<UndoEntry> _redo = new();
 
     // While a batch is open, the per-scope delta lists merge into the batch's single entry.
     private Dictionary<EnvironmentalVariableType, ScopeDelta>? _batch;
@@ -177,10 +172,6 @@ internal sealed class UndoHistory : IUndoHistory
         }
 
         _undo.Push(entry);
-
-        if (_undo.Count > Limit)
-            TrimOldest(_undo);
-
         _redo.Clear();
         StackChanged?.Invoke(this, EventArgs.Empty);
     }
@@ -236,20 +227,6 @@ internal sealed class UndoHistory : IUndoHistory
         _batch ??= [];
 
         return new Batch(this);
-    }
-
-    /// <summary>
-    /// Drops the oldest entry of a stack that grew past the limit. A stack has no random access,
-    /// so trimming the bottom rebuilds it; <see cref="Stack{T}.ToArray"/> copies newest first.
-    /// </summary>
-    /// <param name="stack">The over-limit stack.</param>
-    private static void TrimOldest(Stack<UndoEntry> stack)
-    {
-        var entries = stack.ToArray();
-        stack.Clear();
-
-        for (var i = entries.Length - 2; i >= 0; i--)
-            stack.Push(entries[i]);
     }
 
     /// <summary>

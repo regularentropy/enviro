@@ -325,4 +325,23 @@ public class EnvScopeTests
         Assert.Equal(new ImportOutcome(Added: 1, Overwritten: 1, Unchanged: 0, Skipped: 0), outcome);
         Assert.Equal("2", Assert.Single(scope.Rows.Cast<EnvModel>()).Path);
     }
+
+    [Fact]
+    public void AddExternal_skips_names_held_by_name_or_original_name_case_insensitively_and_records_no_undo()
+    {
+        var scope = NewScope(out var history);
+        var renamed = new EnvModel
+        { Name = "B", OriginalName = "OLD", Path = "v", OriginalPath = "v", State = EnvironmentalVariableState.Modified };
+        scope.Replace([Row("A", "v"), renamed]);
+
+        scope.AddExternal(
+        [
+            Row("a", "x"),   // duplicate of A's name, different case
+            Row("old", "x"), // duplicate of B's original (baseline) name
+            Row("C", "x"),   // new
+        ]);
+
+        Assert.Equal(["A", "B", "C"], Workspace.Names(scope));
+        Assert.False(history.CanUndo); // system facts, not user edits: nothing to undo
+    }
 }

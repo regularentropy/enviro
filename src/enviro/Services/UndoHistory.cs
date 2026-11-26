@@ -50,7 +50,9 @@ internal interface IUndoHistory
 
     /// <summary>
     /// Drops every recorded change, undo and redo alike; called when the workspace is reloaded,
-    /// because no delta of the old rows is meaningful anymore.
+    /// because no delta of the old rows is meaningful anymore. A batch that is still open is
+    /// disarmed too: pushes inside it afterwards are dropped and its commit is suppressed, so
+    /// no undo entry lands on the stack after the clear.
     /// </summary>
     void Clear();
 
@@ -134,6 +136,8 @@ internal sealed class UndoHistory : IUndoHistory
     private readonly BoundedStack<UndoEntry> _redo = new();
 
     // While a batch is open, the per-scope delta lists merge into the batch's single entry.
+    // Clear() nulls _batch but leaves the depth counting, which marks the open batch as
+    // disarmed: Push drops whatever is recorded inside it and EndBatch commits nothing.
     private Dictionary<EnvironmentalVariableType, ScopeDelta>? _batch;
     private int _batchDepth;
 
@@ -157,15 +161,21 @@ internal sealed class UndoHistory : IUndoHistory
     /// <param name="entry">The change to record.</param>
     public void Push(UndoEntry entry)
     {
-        if (_batch is { } batch)
+        if (_batchDepth > 0)
         {
-            // First push per scope starts the delta list; every push appends, so the merged
-            // entry spans the whole batch.
-            foreach (var delta in entry.Scopes)
+            // A batch disarmed by Clear() has _batch null: its deltas reference rows the
+            // reload discarded, so pushes inside the still-open batch are dropped instead of
+            // merged — EndBatch then commits nothing.
+            if (_batch is { } batch)
             {
-                batch[delta.Type] = batch.TryGetValue(delta.Type, out var merged)
-                    ? merged with { Rows = [.. merged.Rows, .. delta.Rows] }
-                    : delta;
+                // First push per scope starts the delta list; every push appends, so the merged
+                // entry spans the whole batch.
+                foreach (var delta in entry.Scopes)
+                {
+                    batch[delta.Type] = batch.TryGetValue(delta.Type, out var merged)
+                        ? merged with { Rows = [.. merged.Rows, .. delta.Rows] }
+                        : delta;
+                }
             }
 
             return;
@@ -208,12 +218,15 @@ internal sealed class UndoHistory : IUndoHistory
 
     /// <summary>
     /// Drops every recorded change; the workspace was reloaded, so old deltas are meaningless.
+    /// A batch still open is disarmed, not just emptied: with <c>_batch</c> null while the depth
+    /// still counts, <see cref="Push"/> drops what the batch records after the clear and
+    /// <see cref="EndBatch"/> commits nothing.
     /// </summary>
     public void Clear()
     {
         _undo.Clear();
         _redo.Clear();
-        _batch?.Clear();
+        _batch = null;
         StackChanged?.Invoke(this, EventArgs.Empty);
     }
 

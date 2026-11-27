@@ -912,6 +912,10 @@ internal sealed class EnvScope(EnvironmentalVariableType type, IUndoHistory hist
 
         var before = RowFields.Of(pm);
 
+        // A pending rename is dropped with the rest of the pending edit: an Unchanged or Deleted
+        // row always carries its baseline name (Reset/Restore/WriteFields all enforce that).
+        pm.Name = pm.OriginalName;
+
         if (pm.LiveValue is { } live)
         {
             pm.Path = live;

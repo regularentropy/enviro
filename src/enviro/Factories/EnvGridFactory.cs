@@ -273,7 +273,14 @@ internal sealed class EnvGridFactory : IEnvGridFactory
                 if (!grid.SelectedRows.Cast<DataGridViewRow>().Any(r => r.Index == hit.RowIndex))
                     grid.CurrentCell = grid[hit.ColumnIndex, hit.RowIndex];
 
-                var model = (EnvModel)grid.CurrentRow.DataBoundItem;
+                // A filter that hid every row nulled the current cell, and the fast path that
+                // restores visibility never sets it back — so CurrentRow can be null here even
+                // though the clicked row is still selected.
+                if (grid.CurrentRow is null)
+                    grid.CurrentCell = grid[hit.ColumnIndex, hit.RowIndex];
+
+                if (grid.CurrentRow?.DataBoundItem is not EnvModel model)
+                    return;
 
                 var cms = cf.CreateForRow(grid, model);
                 cms.Show(grid, e.Location);

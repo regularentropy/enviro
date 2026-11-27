@@ -94,6 +94,20 @@ public class ConfigServiceTests : IDisposable
     }
 
     [Fact]
+    public void Save_clears_IsDirty_and_a_later_edit_marks_it_again()
+    {
+        var service = NewService();
+
+        service.Save();
+
+        Assert.False(service.IsDirty);
+
+        service.Config.Theme = ThemePreference.Dark;
+
+        Assert.True(service.IsDirty);
+    }
+
+    [Fact]
     public void An_unreadable_config_path_loads_defaults_and_logs_the_failure()
     {
         var blocker = Path.Combine(_dir, "blocker");

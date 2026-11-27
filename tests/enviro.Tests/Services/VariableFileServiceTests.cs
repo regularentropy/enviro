@@ -221,4 +221,24 @@ public class VariableFileServiceTests : IDisposable
 
         Assert.Equal(VariableFileEntryStatus.New, Assert.Single(entries).Status);
     }
+
+    [Fact]
+    public void Compare_marks_a_baseline_cancelling_entry_as_Unchanged_not_Overwrites()
+    {
+        var env = NewEnvService(out _);
+        var name = "ENVIRO_TEST_BASE_" + Guid.NewGuid().ToString("N");
+        var row = Row(name, "baseline");
+        ((EnvScope)env.User).Replace([row]);
+        env.User.Update(row, "edited"); // pending Modified: Path=edited, OriginalPath=baseline
+
+        var file = new VariableFile
+        {
+            Version = VariableFile.CurrentVersion,
+            User = new() { [name] = "baseline" }, // carries the row's baseline: the import would Reset it
+        };
+
+        var entries = _service.Compare(file, env, canImportMachine: false);
+
+        Assert.Equal(VariableFileEntryStatus.Unchanged, Assert.Single(entries).Status);
+    }
 }

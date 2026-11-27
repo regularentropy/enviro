@@ -237,7 +237,11 @@ internal sealed class UndoHistory : IUndoHistory
     public IDisposable BeginBatch()
     {
         _batchDepth++;
-        _batch ??= [];
+
+        // Only the outermost batch owns the dictionary: a batch disarmed by Clear() has _batch
+        // null while the depth still counts, and a nested BeginBatch must not re-arm it.
+        if (_batchDepth == 1)
+            _batch ??= [];
 
         return new Batch(this);
     }

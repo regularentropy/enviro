@@ -110,6 +110,38 @@ public class DriftActionTests
         Assert.False(ws.History.CanUndo); // nothing was recorded, so no empty undo step
     }
 
+    [Fact]
+    public void AcceptDrift_drops_a_pending_rename_and_restores_the_original_name()
+    {
+        var ws = new Workspace();
+        var row = Workspace.Row("A", "v");
+        ws.User.Replace([row]);
+        ws.User.ApplyEdit(row, "B", "v"); // pending rename A→B: Name=B, OriginalName=A
+        FlagDrift(row, "setx wrote this");
+
+        ws.User.AcceptDrift(row);
+
+        Assert.Equal("A", row.Name);
+        Assert.Equal(row.OriginalName, row.Name);
+        Assert.Equal("setx wrote this", row.Path);
+        Assert.Equal(EnvironmentalVariableState.Unchanged, row.State);
+    }
+
+    [Fact]
+    public void AcceptDrift_of_a_live_deleted_row_drops_a_pending_rename()
+    {
+        var ws = new Workspace();
+        var row = Workspace.Row("A", "v");
+        ws.User.Replace([row]);
+        ws.User.ApplyEdit(row, "B", "v"); // pending rename A→B
+        FlagDrift(row); // live value null: the registry no longer has the variable
+
+        ws.User.AcceptDrift(row);
+
+        Assert.Equal("A", row.Name);
+        Assert.Equal(EnvironmentalVariableState.Deleted, row.State);
+    }
+
     // ---- DriftService.Revert ----
 
     [Fact]

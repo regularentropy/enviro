@@ -92,6 +92,9 @@ internal class ConfigService : IConfigService
             Directory.CreateDirectory(Path.GetDirectoryName(ConfigPath)!);
 
             AtomicFile.WriteText(ConfigPath, JsonSerializer.Serialize(Config, JsonOptions));
+
+            // The file now matches the model, so the exit hook must not rewrite it needlessly.
+            IsDirty = false;
         }
         catch (Exception ex) when (AtomicFile.IsRecoverableIo(ex))
         {

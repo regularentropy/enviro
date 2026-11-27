@@ -303,6 +303,14 @@ internal sealed class VariableFileService(IAppLog _log) : IVariableFileService
             && string.Equals(existing.Path, value, StringComparison.Ordinal))
             return new VariableFileEntry(scope, name, value, VariableFileEntryStatus.Unchanged);
 
+        // The entry carries a pending edit's baseline, so the merge would Reset it (cancel the
+        // edit) — the review must not call that an overwrite. A pending deletion stays an
+        // overwrite: the merge restores the row, which the review presents as overwriting.
+        if (existing.State == EnvironmentalVariableState.Modified
+            && EnvModel.SameName(existing.OriginalName, name)
+            && string.Equals(existing.OriginalPath, value, StringComparison.Ordinal))
+            return new VariableFileEntry(scope, name, value, VariableFileEntryStatus.Unchanged);
+
         return new VariableFileEntry(scope, name, value, VariableFileEntryStatus.Overwrites, existing.Path);
     }
 

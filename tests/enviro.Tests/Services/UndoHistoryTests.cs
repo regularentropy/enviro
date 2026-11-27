@@ -142,6 +142,23 @@ public class UndoHistoryTests
     }
 
     [Fact]
+    public void A_batch_disarmed_by_Clear_stays_disarmed_across_a_nested_batch()
+    {
+        var history = new UndoHistory();
+        var fields = RowFields.Of(Row("a"));
+
+        using (history.BeginBatch())
+        {
+            history.Clear();
+
+            using (history.BeginBatch())
+                history.Push(Entry("b", fields, fields));
+        }
+
+        Assert.False(history.CanUndo); // the post-clear push must not be committed
+    }
+
+    [Fact]
     public void StackChanged_fires_on_every_stack_mutation()
     {
         var history = new UndoHistory();

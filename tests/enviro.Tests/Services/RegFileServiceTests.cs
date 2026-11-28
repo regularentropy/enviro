@@ -1,4 +1,5 @@
 using System.Text;
+using enviro.Models;
 using enviro.Services;
 using Xunit;
 
@@ -232,6 +233,42 @@ public class RegFileServiceTests : IDisposable
         Assert.Equal("1", file!.User!["KEEP"]);
         Assert.False(file.User.ContainsKey("GONE"));
         Assert.Single(_log.Entries);
+    }
+
+    [Fact]
+    public void Save_never_lets_a_crlf_name_smuggle_a_section_header()
+    {
+        // Recorded R3 payload: the name's CRLFs split the quoted name across physical lines, and the
+        // fragments form a [HKEY_LOCAL_MACHINE\…] header that re-import would honour as machine scope.
+        const string smuggledName =
+            "A\r\n[HKEY_LOCAL_MACHINE\\\r\nSYSTEM\\\r\nCurrentControlSet\\\r\n" +
+            "Control\\\r\nSession Manager\\\r\nEnvironment]\r\n";
+        var file = new VariableFile
+        {
+            Version = VariableFile.CurrentVersion,
+            User = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+            {
+                [smuggledName] = "SMUGGLED-HEADER",
+                ["PWNED"] = @"C:\evil",
+            },
+        };
+        var path = TempFile("smuggle.reg");
+
+        Assert.Null(_service.Save(path, file));
+
+        // The export's physical-line structure is exactly what was rendered: no smuggled header line.
+        var raw = Encoding.Unicode.GetString(File.ReadAllBytes(path)).TrimStart('\uFEFF');
+        var lines = raw.Replace("\r\n", "\n").Split('\n');
+        Assert.DoesNotContain(lines, line => line.StartsWith("[HKEY_LOCAL_MACHINE", StringComparison.Ordinal));
+        Assert.Single(lines, line => line.StartsWith('[')); // only the rendered User section header
+
+        var (back, error) = _service.Read(path);
+
+        Assert.Null(error);
+        Assert.NotNull(back);
+        Assert.Null(back!.Machine);                    // nothing lands in machine scope
+        Assert.Equal(@"C:\evil", back.User!["PWNED"]); // the honest entry still round-trips
+        Assert.Single(_log.Entries);                   // the skipped smuggler is logged
     }
 
 }

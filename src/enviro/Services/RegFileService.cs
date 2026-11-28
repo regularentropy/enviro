@@ -108,7 +108,7 @@ internal sealed class RegFileService(IAppLog log, IVariableFileService variableF
     /// </summary>
     /// <param name="file">The document to write.</param>
     /// <returns>The text to write, with CRLF line endings.</returns>
-    private static string Render(VariableFile file)
+    private string Render(VariableFile file)
     {
         var builder = new StringBuilder();
         builder.Append(Header).Append("\r\n\r\n");
@@ -124,7 +124,7 @@ internal sealed class RegFileService(IAppLog log, IVariableFileService variableF
     /// <param name="builder">The text under construction.</param>
     /// <param name="section">The registry key the scope maps to.</param>
     /// <param name="entries">The scope's values, or null when the section is absent.</param>
-    private static void AppendSection(StringBuilder builder, string section, Dictionary<string, string>? entries)
+    private void AppendSection(StringBuilder builder, string section, Dictionary<string, string>? entries)
     {
         if (entries is null || entries.Count == 0)
             return;
@@ -132,7 +132,20 @@ internal sealed class RegFileService(IAppLog log, IVariableFileService variableF
         builder.Append('[').Append(section).Append("]\r\n");
 
         foreach (var (name, value) in entries.OrderBy(entry => entry.Key, StringComparer.OrdinalIgnoreCase))
+        {
+            // A name holding a line-break character cannot be written as one quoted .reg line — a quoted
+            // name has no escape for CR/LF, so written raw it would start new physical lines and could
+            // smuggle a section header into the export on re-import. Such an entry (only reachable via a
+            // live-registry snapshot, every input gate rejects it) is skipped and logged, never written.
+            if (ValidationHelper.HasInvalidNameCharacters(name))
+            {
+                var shown = new string(name.Select(c => char.IsControl(c) ? '?' : c).ToArray());
+                log.Error($"Could not write variables: skipped '{shown}' — its name cannot be written as a single .reg line.");
+                continue;
+            }
+
             builder.Append(ValueLineText(name, value)).Append("\r\n");
+        }
 
         builder.Append("\r\n");
     }
@@ -363,6 +376,9 @@ internal sealed class RegFileService(IAppLog log, IVariableFileService variableF
 
     /// <summary>
     /// Escapes a name or REG_SZ value for the file: a backslash and a double quote are doubled.
+    /// A quoted .reg string has no escape for CR/LF, so a name holding one never reaches this method —
+    /// <see cref="AppendSection"/> skips it, which is what keeps every rendered value line exactly one
+    /// physical line (values with control characters are written as hex(2) by <see cref="ValueLineText"/>).
     /// </summary>
     /// <param name="text">The plain text.</param>
     /// <returns>The text as the file holds it.</returns>

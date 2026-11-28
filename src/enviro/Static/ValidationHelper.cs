@@ -44,8 +44,8 @@ internal static class ValidationHelper
         if (string.IsNullOrWhiteSpace(name) || string.IsNullOrWhiteSpace(path))
             return "Name and value cannot be empty or consist only of spaces.";
 
-        if (ContainsInvalidCharacters(name))
-            return "Name cannot contain '=' or a null character.";
+        if (HasInvalidNameCharacters(name))
+            return "Name cannot contain '=' or a control character.";
 
         if (ContainsInvalidValueCharacters(path))
             return "Value cannot contain a null character.";
@@ -55,12 +55,13 @@ internal static class ValidationHelper
 
     /// <summary>
     /// Checks a variable name for characters Windows cannot accept: '=' separates name from value in the
-    /// environment block (.NET throws on it), NUL terminates the entry.
+    /// environment block (.NET throws on it), and a control character — above all CR/LF — would break the
+    /// name into physical lines in a .reg export and could smuggle a section header into it.
     /// </summary>
     /// <param name="name">The name to check.</param>
     /// <returns>True if the name contains a forbidden character, false otherwise.</returns>
-    private static bool ContainsInvalidCharacters(string name) =>
-        name.Contains('=') || name.Contains('\0');
+    internal static bool HasInvalidNameCharacters(string name) =>
+        name.Contains('=') || name.Any(c => char.IsControl(c) || c is '\u2028' or '\u2029');
 
     /// <summary>
     /// Checks a variable value for characters Windows cannot accept. Only NUL is forbidden; '=', ';', quotes

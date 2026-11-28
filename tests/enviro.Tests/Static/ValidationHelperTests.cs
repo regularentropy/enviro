@@ -15,7 +15,12 @@ public class ValidationHelperTests
     [InlineData("FOO", "   ", false)]
     [InlineData("A=B", "bar", false)]       // '=' is forbidden in a name
     [InlineData("A\0B", "bar", false)]       // NUL is forbidden in a name
+    [InlineData("A\r\nB", "bar", false)]     // CR/LF would smuggle a .reg section header
+    [InlineData("A\nB", "bar", false)]
+    [InlineData("A\rB", "bar", false)]
+    [InlineData("A\u2028B", "bar", false)]   // unicode line separator
     [InlineData("FOO", "ba\0r", false)]      // NUL is forbidden in a value
+    [InlineData("FOO", "ba\r\nr", true)]     // CR/LF is legal inside a value (hex(2) on export)
     public void IsValidEnvironmentVariableInput_applies_the_input_rules(string name, string value, bool expected) =>
         Assert.Equal(expected, ValidationHelper.IsValidEnvironmentVariableInput(name, value));
 
@@ -84,7 +89,9 @@ public class ValidationHelperTests
     [InlineData("FOO", "bar", null)]
     [InlineData("", "bar", "Name and value cannot be empty or consist only of spaces.")]
     [InlineData("FOO", "   ", "Name and value cannot be empty or consist only of spaces.")]
-    [InlineData("A=B", "bar", "Name cannot contain '=' or a null character.")]
+    [InlineData("A=B", "bar", "Name cannot contain '=' or a control character.")]
+    [InlineData("A\0B", "bar", "Name cannot contain '=' or a control character.")]
+    [InlineData("A\r\nB", "bar", "Name cannot contain '=' or a control character.")]
     [InlineData("FOO", "ba\0r", "Value cannot contain a null character.")]
     public void InputError_names_the_rejection_reason(string name, string value, string? expected) =>
         Assert.Equal(expected, ValidationHelper.InputError(name, value));

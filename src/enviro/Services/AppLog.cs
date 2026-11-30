@@ -63,9 +63,29 @@ internal sealed class AppLog : IAppLog
 
     private readonly object _gate = new();
 
-    /// <inheritdoc />
-    public string FilePath { get; } = Path.Combine(
+    /// <summary>
+    /// The default location under <c>%APPDATA%</c>.
+    /// </summary>
+    public AppLog() : this(DefaultFilePath)
+    {
+    }
+
+    /// <summary>
+    /// Writes to <paramref name="filePath"/>; the seam tests use to stay off the real log file.
+    /// </summary>
+    /// <remarks>
+    /// The path is injected rather than read from an overridden <c>APPDATA</c>/
+    /// <c>XDG_CONFIG_HOME</c>: on Windows <see cref="Environment.GetFolderPath(Environment.SpecialFolder)"/>
+    /// resolves the known folder from the registry, so redirecting those variables works on
+    /// Linux only.
+    /// </remarks>
+    internal AppLog(string filePath) => FilePath = filePath;
+
+    private static string DefaultFilePath => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Enviro", "enviro.log");
+
+    /// <inheritdoc />
+    public string FilePath { get; }
 
     /// <inheritdoc />
     public LogLevel Level { get; set; } = LogLevel.Full;

@@ -52,6 +52,7 @@
             corruptedStatusLabel = new ToolStripStatusLabel();
             driftStatusLabel = new ToolStripStatusLabel();
             elevationStatusLabel = new ToolStripStatusLabel();
+            updateStatusLabel = new ToolStripStatusLabel();
             menuStrip1.SuspendLayout();
             toolStrip1.SuspendLayout();
             statusStrip1.SuspendLayout();
@@ -166,7 +167,7 @@
             // 
             // statusStrip1
             // 
-            statusStrip1.Items.AddRange(new ToolStripItem[] { pendingStatusLabel, applyStatusLabel, corruptedStatusLabel, driftStatusLabel, elevationStatusLabel });
+            statusStrip1.Items.AddRange(new ToolStripItem[] { pendingStatusLabel, applyStatusLabel, corruptedStatusLabel, driftStatusLabel, elevationStatusLabel, updateStatusLabel });
             statusStrip1.Name = "statusStrip1";
             resources.ApplyResources(statusStrip1, "statusStrip1");
             // 
@@ -200,6 +201,14 @@
             elevationStatusLabel.AutoSize = true;
             elevationStatusLabel.Name = "elevationStatusLabel";
             resources.ApplyResources(elevationStatusLabel, "elevationStatusLabel");
+            //
+            // updateStatusLabel
+            //
+            updateStatusLabel.Alignment = ToolStripItemAlignment.Right;
+            updateStatusLabel.AutoSize = true;
+            updateStatusLabel.Name = "updateStatusLabel";
+            updateStatusLabel.Text = "";
+            updateStatusLabel.Visible = false;
             // 
             // AllTab
             // 
@@ -251,6 +260,7 @@
         private ToolStripStatusLabel corruptedStatusLabel;
         private ToolStripStatusLabel driftStatusLabel;
         private ToolStripStatusLabel elevationStatusLabel;
+        private ToolStripStatusLabel updateStatusLabel;
         private TabControl AllTab;
         private ToolStripMenuItem optionsToolStripMenuItem;
     }

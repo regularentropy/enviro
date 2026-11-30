@@ -36,7 +36,11 @@ namespace enviro.Forms
             versionLabel = new Label();
             releaseNotesLabel = new Label();
             releaseNotesTextBox = new RichTextBox();
+            updateStatusLabel = new Label();
+            downloadProgressBar = new ProgressBar();
             buttonLayout = new TableLayoutPanel();
+            updateButton = new Button();
+            restartButton = new Button();
             openReleaseButton = new Button();
             closeButton = new Button();
             tableLayoutPanel1.SuspendLayout();
@@ -53,15 +57,19 @@ namespace enviro.Forms
             tableLayoutPanel1.Controls.Add(headerLayout, 0, 0);
             tableLayoutPanel1.Controls.Add(releaseNotesLabel, 0, 1);
             tableLayoutPanel1.Controls.Add(releaseNotesTextBox, 0, 2);
-            tableLayoutPanel1.Controls.Add(buttonLayout, 0, 3);
+            tableLayoutPanel1.Controls.Add(updateStatusLabel, 0, 3);
+            tableLayoutPanel1.Controls.Add(downloadProgressBar, 0, 4);
+            tableLayoutPanel1.Controls.Add(buttonLayout, 0, 5);
             tableLayoutPanel1.Dock = DockStyle.Fill;
             tableLayoutPanel1.Location = new Point(0, 0);
             tableLayoutPanel1.Name = "tableLayoutPanel1";
             tableLayoutPanel1.Padding = new Padding(12);
-            tableLayoutPanel1.RowCount = 4;
+            tableLayoutPanel1.RowCount = 6;
             tableLayoutPanel1.RowStyles.Add(new RowStyle());
             tableLayoutPanel1.RowStyles.Add(new RowStyle());
             tableLayoutPanel1.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+            tableLayoutPanel1.RowStyles.Add(new RowStyle());
+            tableLayoutPanel1.RowStyles.Add(new RowStyle());
             tableLayoutPanel1.RowStyles.Add(new RowStyle());
             tableLayoutPanel1.Size = new Size(560, 440);
             tableLayoutPanel1.TabIndex = 0;
@@ -159,15 +167,41 @@ namespace enviro.Forms
             releaseNotesTextBox.WordWrap = true;
             releaseNotesTextBox.LinkClicked += releaseNotesTextBox_LinkClicked;
             //
+            // updateStatusLabel
+            //
+            updateStatusLabel.AutoSize = true;
+            updateStatusLabel.Dock = DockStyle.Fill;
+            updateStatusLabel.Location = new Point(12, 388);
+            updateStatusLabel.Margin = new Padding(0, 0, 0, 6);
+            updateStatusLabel.Name = "updateStatusLabel";
+            updateStatusLabel.Size = new Size(536, 15);
+            updateStatusLabel.TabIndex = 3;
+            updateStatusLabel.Text = "";
+            updateStatusLabel.Visible = false;
+            //
+            // downloadProgressBar
+            //
+            downloadProgressBar.Dock = DockStyle.Fill;
+            downloadProgressBar.Location = new Point(12, 409);
+            downloadProgressBar.Margin = new Padding(0, 0, 0, 6);
+            downloadProgressBar.Name = "downloadProgressBar";
+            downloadProgressBar.Size = new Size(536, 23);
+            downloadProgressBar.TabIndex = 4;
+            downloadProgressBar.Visible = false;
+            //
             // buttonLayout
             //
             buttonLayout.AutoSize = true;
-            buttonLayout.ColumnCount = 3;
+            buttonLayout.ColumnCount = 5;
             buttonLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
             buttonLayout.ColumnStyles.Add(new ColumnStyle());
             buttonLayout.ColumnStyles.Add(new ColumnStyle());
-            buttonLayout.Controls.Add(openReleaseButton, 1, 0);
-            buttonLayout.Controls.Add(closeButton, 2, 0);
+            buttonLayout.ColumnStyles.Add(new ColumnStyle());
+            buttonLayout.ColumnStyles.Add(new ColumnStyle());
+            buttonLayout.Controls.Add(updateButton, 1, 0);
+            buttonLayout.Controls.Add(restartButton, 2, 0);
+            buttonLayout.Controls.Add(openReleaseButton, 3, 0);
+            buttonLayout.Controls.Add(closeButton, 4, 0);
             buttonLayout.Dock = DockStyle.Fill;
             buttonLayout.Location = new Point(12, 398);
             buttonLayout.Margin = new Padding(0);
@@ -177,16 +211,46 @@ namespace enviro.Forms
             buttonLayout.Size = new Size(536, 30);
             buttonLayout.TabIndex = 3;
             //
+            // updateButton
+            //
+            updateButton.AutoSize = true;
+            updateButton.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+            updateButton.Location = new Point(149, 0);
+            updateButton.Margin = new Padding(6, 0, 0, 0);
+            updateButton.MinimumSize = new Size(75, 23);
+            updateButton.Name = "updateButton";
+            updateButton.Size = new Size(75, 23);
+            updateButton.TabIndex = 0;
+            updateButton.Text = "&Update";
+            updateButton.UseVisualStyleBackColor = true;
+            updateButton.Visible = false;
+            updateButton.Click += updateButton_Click;
+            //
+            // restartButton
+            //
+            restartButton.AutoSize = true;
+            restartButton.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+            restartButton.Location = new Point(230, 0);
+            restartButton.Margin = new Padding(6, 0, 0, 0);
+            restartButton.MinimumSize = new Size(75, 23);
+            restartButton.Name = "restartButton";
+            restartButton.Size = new Size(75, 23);
+            restartButton.TabIndex = 1;
+            restartButton.Text = "Restart &now";
+            restartButton.UseVisualStyleBackColor = true;
+            restartButton.Visible = false;
+            restartButton.Click += restartButton_Click;
+            //
             // openReleaseButton
             //
             openReleaseButton.AutoSize = true;
             openReleaseButton.AutoSizeMode = AutoSizeMode.GrowAndShrink;
-            openReleaseButton.Location = new Point(293, 0);
+            openReleaseButton.Location = new Point(360, 0);
             openReleaseButton.Margin = new Padding(6, 0, 0, 0);
             openReleaseButton.MinimumSize = new Size(75, 23);
             openReleaseButton.Name = "openReleaseButton";
             openReleaseButton.Size = new Size(75, 23);
-            openReleaseButton.TabIndex = 0;
+            openReleaseButton.TabIndex = 2;
             openReleaseButton.Text = "&Open release page";
             openReleaseButton.UseVisualStyleBackColor = true;
             openReleaseButton.Click += openReleaseButton_Click;
@@ -200,7 +264,7 @@ namespace enviro.Forms
             closeButton.MinimumSize = new Size(75, 23);
             closeButton.Name = "closeButton";
             closeButton.Size = new Size(75, 23);
-            closeButton.TabIndex = 1;
+            closeButton.TabIndex = 3;
             closeButton.Text = "Close";
             closeButton.UseVisualStyleBackColor = true;
             closeButton.Click += closeButton_Click;
@@ -240,7 +304,11 @@ namespace enviro.Forms
         private Label versionLabel;
         private Label releaseNotesLabel;
         private RichTextBox releaseNotesTextBox;
+        private Label updateStatusLabel;
+        private ProgressBar downloadProgressBar;
         private TableLayoutPanel buttonLayout;
+        private Button updateButton;
+        private Button restartButton;
         private Button openReleaseButton;
         private Button closeButton;
     }

@@ -66,6 +66,39 @@ public class ConfigServiceTests : IDisposable
     }
 
     [Fact]
+    public void Update_notification_defaults_to_on_and_last_notified_is_null()
+    {
+        var service = NewService();
+
+        Assert.True(service.Config.CheckUpdatesOnStartup);
+        Assert.Null(service.Config.LastNotifiedVersion);
+    }
+
+    [Fact]
+    public void A_config_file_without_the_update_keys_loads_them_as_on_and_unnotified()
+    {
+        File.WriteAllText(_configPath, """{ "ActiveTab": 1 }""");
+
+        var service = NewService();
+
+        Assert.True(service.Config.CheckUpdatesOnStartup);
+        Assert.Null(service.Config.LastNotifiedVersion);
+    }
+
+    [Fact]
+    public void LastNotifiedVersion_survives_a_save_and_reload()
+    {
+        var service = NewService();
+        service.Config.LastNotifiedVersion = "1.0.2";
+
+        service.Save();
+
+        var reloaded = NewService();
+        Assert.Equal("1.0.2", reloaded.Config.LastNotifiedVersion);
+        Assert.True(reloaded.Config.CheckUpdatesOnStartup);
+    }
+
+    [Fact]
     public void Save_persists_the_config_and_a_new_instance_reads_it_back_clean()
     {
         var service = NewService();

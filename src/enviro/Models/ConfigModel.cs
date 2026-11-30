@@ -141,4 +141,24 @@ internal class ConfigModel : ObservableObject
         get;
         set => SetProperty(ref field, value);
     }
+
+    /// <summary>
+    /// Whether the startup notification checks for updates automatically; default on, so an
+    /// older config file without the key reads as true and keeps notifying.
+    /// </summary>
+    public bool CheckUpdatesOnStartup
+    {
+        get;
+        set => SetProperty(ref field, value);
+    } = true;
+
+    /// <summary>
+    /// The newest release the startup notification has already shown; null when none was shown
+    /// yet. Written together with showing the indicator, so one version is announced once.
+    /// </summary>
+    public string? LastNotifiedVersion
+    {
+        get;
+        set => SetProperty(ref field, value);
+    }
 }

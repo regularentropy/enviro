@@ -50,9 +50,11 @@ internal interface IAppLog
 /// <remarks>
 /// It is written from crash handlers, so a logging failure is swallowed: the log must never
 /// produce a second failure on a path that is already reporting one. Every entry is redacted
-/// on the way in by <see cref="LogRedactor"/>: control characters are escaped (one entry always
-/// stays one physical line), paths become placeholders, secrets in key=value pairs, URL query
-/// strings and long tokens are masked, and exceptions are rendered without input-file fragments.
+/// on the way in by <see cref="LogRedactor"/>: control characters are escaped (newlines that
+/// came from logged text can never forge another entry line — only an exception block's own
+/// separators start new lines), paths become placeholders, secrets in key=value pairs, URL
+/// query strings and long tokens are masked, and exceptions are rendered without input-file
+/// fragments.
 /// </remarks>
 internal sealed class AppLog : IAppLog
 {
@@ -63,9 +65,29 @@ internal sealed class AppLog : IAppLog
 
     private readonly object _gate = new();
 
-    /// <inheritdoc />
-    public string FilePath { get; } = Path.Combine(
+    /// <summary>
+    /// The default location under <c>%APPDATA%</c>.
+    /// </summary>
+    public AppLog() : this(DefaultFilePath)
+    {
+    }
+
+    /// <summary>
+    /// Writes to <paramref name="filePath"/>; the seam tests use to stay off the real log file.
+    /// </summary>
+    /// <remarks>
+    /// The path is injected rather than read from an overridden <c>APPDATA</c>/
+    /// <c>XDG_CONFIG_HOME</c>: on Windows <see cref="Environment.GetFolderPath(Environment.SpecialFolder)"/>
+    /// resolves the known folder from the registry, so redirecting those variables works on
+    /// Linux only.
+    /// </remarks>
+    internal AppLog(string filePath) => FilePath = filePath;
+
+    private static string DefaultFilePath => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Enviro", "enviro.log");
+
+    /// <inheritdoc />
+    public string FilePath { get; }
 
     /// <inheritdoc />
     public LogLevel Level { get; set; } = LogLevel.Full;

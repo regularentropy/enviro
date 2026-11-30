@@ -3,6 +3,7 @@ using enviro.Models;
 using enviro.Services;
 using enviro.Static;
 using Microsoft.Extensions.DependencyInjection;
+using Velopack;
 
 namespace enviro
 {
@@ -12,6 +13,14 @@ namespace enviro
         [STAThread]
         public static void Main()
         {
+            // Velopack bootstrap first: handles Update.exe-launched args and satisfies the
+            // packager's check that this call exists in the entry point. With no hooks it
+            // just processes Velopack command-line args and returns.
+            VelopackApp.Build().Run();
+
+            // Loader hardening next: nothing may load a library before the search order is restricted.
+            SafeDllLoading.Apply();
+
             Application.SetHighDpiMode(HighDpiMode.SystemAware);
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
@@ -49,6 +58,7 @@ namespace enviro
             var services = new ServiceCollection();
 
             services.AddSingleton<IAppLog>(appLog);
+            services.AddSingleton(new InstallMode(DetectInstalledMode()));
             services.AddSingleton<IEnvService, EnvService>();
             services.AddSingleton<IUndoHistory, UndoHistory>();
 
@@ -95,6 +105,22 @@ namespace enviro
             };
 
             Application.Run(mainForm);
+        }
+
+        /// <summary>
+        /// Detects the Velopack installed layout: Update.exe sitting next to our exe. Any error
+        /// means portable mode — the app must never fail to start over the detection.
+        /// </summary>
+        private static bool DetectInstalledMode()
+        {
+            try
+            {
+                return File.Exists(Path.Combine(AppContext.BaseDirectory, "Update.exe"));
+            }
+            catch
+            {
+                return false;
+            }
         }
 
         /// <summary>

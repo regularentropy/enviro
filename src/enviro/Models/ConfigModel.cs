@@ -113,6 +113,26 @@ internal class ConfigModel : ObservableObject
     }
 
     /// <summary>
+    /// Whether failures and unhandled exceptions are written to the log; default on, so a
+    /// broken run still leaves a trace. An older config file without the key reads as true.
+    /// </summary>
+    public bool LogErrors
+    {
+        get;
+        set => SetProperty(ref field, value);
+    } = true;
+
+    /// <summary>
+    /// Whether audit entries (drift, apply runs, import/export, refresh, start) are written to
+    /// the log on top of the errors; default on. An older config file without the key reads as true.
+    /// </summary>
+    public bool LogAudit
+    {
+        get;
+        set => SetProperty(ref field, value);
+    } = true;
+
+    /// <summary>
     /// The theme to apply at startup; a change takes effect on the next start.
     /// </summary>
     [JsonConverter(typeof(JsonStringEnumConverter<ThemePreference>))]

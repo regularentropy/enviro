@@ -88,9 +88,13 @@ internal sealed class DriftService(
             var drifted = !string.Equals(liveValue, baseline, StringComparison.Ordinal);
 
             // Log the rising edge only: a flag that stays true across checks must not spam the
-            // log every check interval.
+            // log every check interval. Name and change type only — never values: env-var
+            // values routinely hold secrets and must not land in the plaintext log.
             if (drifted && !row.IsDrifted)
-                log?.Info($"Drift detected: {scope.Type} variable \"{row.OriginalName}\" changed outside enviro: \"{row.OriginalPath}\" -> \"{liveValue ?? "(deleted)"}\"");
+            {
+                var change = liveValue is null ? "was deleted outside enviro" : "was changed outside enviro";
+                log?.Info($"Drift detected: {scope.Type} variable \"{row.OriginalName}\" {change}");
+            }
 
             row.IsDrifted = drifted;
             row.LiveValue = drifted ? liveValue : null;
@@ -128,7 +132,7 @@ internal sealed class DriftService(
         scope.AddExternal(external);
 
         foreach (var row in external)
-            log?.Info($"Drift detected: {scope.Type} variable \"{row.Name}\" was created outside enviro: \"{row.Path}\"");
+            log?.Info($"Drift detected: {scope.Type} variable \"{row.Name}\" was created outside enviro");
     }
 
     /// <summary>

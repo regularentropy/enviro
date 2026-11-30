@@ -236,6 +236,30 @@ public class RegFileServiceTests : IDisposable
     }
 
     [Fact]
+    public void Read_never_logs_the_content_of_an_unrecognised_line()
+    {
+        // G3-class: an unrecognised line can still carry a value (@="secret", a malformed quoted
+        // line) — the log gets the line number and length, never the line text.
+        var path = TempFile("secretline.reg");
+        File.WriteAllText(
+            path,
+            "Windows Registry Editor Version 5.00\r\n"
+            + "\r\n"
+            + "[HKEY_CURRENT_USER\\Environment]\r\n"
+            + "@=\"sk-live-secret-123\"\r\n"
+            + "\"KEEP\"=\"1\"\r\n");
+
+        var (file, error) = _service.Read(path);
+
+        Assert.Null(error);
+        Assert.Equal("1", file!.User!["KEEP"]);
+        var entry = Assert.Single(_log.Entries);
+        Assert.Contains("unrecognised line 3", entry);
+        Assert.DoesNotContain("sk-live-secret-123", entry);
+        Assert.DoesNotContain("@=", entry);
+    }
+
+    [Fact]
     public void Save_never_lets_a_crlf_name_smuggle_a_section_header()
     {
         // Recorded R3 payload: the name's CRLFs split the quoted name across physical lines, and the

@@ -63,6 +63,7 @@ public class DriftAuditTests
         svc.CheckScope(env.User);
         var entry = Assert.Single(log.Infos);
         Assert.Contains("A", entry);
+        Assert.DoesNotContain("setx wrote this", entry); // never the live value
 
         svc.CheckScope(env.User);
         Assert.Single(log.Infos); // the flag stayed true: no second entry
@@ -78,6 +79,36 @@ public class DriftAuditTests
 
         var entry = Assert.Single(log.Infos);
         Assert.Contains("EXT", entry);
+        Assert.DoesNotContain("installer value", entry); // never the created value
+    }
+
+    [Fact]
+    public void A_changed_row_logs_name_and_change_type_but_neither_value()
+    {
+        var env = EnvWith([Row("API_KEY", "old-secret")], []);
+        var (svc, log) = Audited(env, Live(("API_KEY", "new-secret")), Live());
+
+        svc.CheckScope(env.User);
+
+        var entry = Assert.Single(log.Infos);
+        Assert.Contains("API_KEY", entry);
+        Assert.Contains("changed", entry);
+        Assert.DoesNotContain("old-secret", entry);
+        Assert.DoesNotContain("new-secret", entry);
+    }
+
+    [Fact]
+    public void An_external_delete_logs_the_change_type_without_the_baseline_value()
+    {
+        var env = EnvWith([Row("API_KEY", "baseline-secret")], []);
+        var (svc, log) = Audited(env, Live(), Live());
+
+        svc.CheckScope(env.User);
+
+        var entry = Assert.Single(log.Infos);
+        Assert.Contains("API_KEY", entry);
+        Assert.Contains("deleted", entry);
+        Assert.DoesNotContain("baseline-secret", entry);
     }
 
     [Fact]

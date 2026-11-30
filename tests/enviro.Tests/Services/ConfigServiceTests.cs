@@ -35,6 +35,37 @@ public class ConfigServiceTests : IDisposable
     }
 
     [Fact]
+    public void Logging_toggles_default_to_on_and_drive_the_log_level()
+    {
+        var service = NewService();
+
+        Assert.True(service.Config.LogErrors);
+        Assert.True(service.Config.LogAudit);
+        Assert.Equal(LogLevel.Full, _log.Level);
+
+        service.Config.LogAudit = false;
+        Assert.Equal(LogLevel.Errors, _log.Level);
+
+        service.Config.LogErrors = false;
+        Assert.Equal(LogLevel.Off, _log.Level);
+
+        service.Config.LogErrors = true;
+        Assert.Equal(LogLevel.Errors, _log.Level);
+    }
+
+    [Fact]
+    public void A_config_file_without_the_logging_keys_loads_them_as_on()
+    {
+        File.WriteAllText(_configPath, """{ "ActiveTab": 1 }""");
+
+        var service = NewService();
+
+        Assert.True(service.Config.LogErrors);
+        Assert.True(service.Config.LogAudit);
+        Assert.Equal(LogLevel.Full, _log.Level);
+    }
+
+    [Fact]
     public void Save_persists_the_config_and_a_new_instance_reads_it_back_clean()
     {
         var service = NewService();

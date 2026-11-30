@@ -18,6 +18,10 @@ namespace enviro
 
             // Built before the container: the crash path must not depend on DI.
             var appLog = new AppLog();
+
+            var version = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version;
+            appLog.Info($"Enviro {version?.Major}.{version?.Minor}.{version?.Build} started.");
+
             Exception? lastReported = null;
 
             void ReportUnhandled(Exception? exception)
@@ -28,8 +32,13 @@ namespace enviro
 
                 lastReported = exception;
                 appLog.Error("Unhandled exception", exception);
+
+                var details = appLog.Level == LogLevel.Off
+                    ? "Logging is disabled in the settings, so no details were written."
+                    : $"The details were written to:\n{appLog.FilePath}";
+
                 DialogHelper.ShowError(
-                    $"Enviro hit an unexpected error. The details were written to:\n{appLog.FilePath}",
+                    $"Enviro hit an unexpected error. {details}",
                     "Unexpected error");
             }
 

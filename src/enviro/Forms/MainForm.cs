@@ -157,6 +157,47 @@ internal partial class MainForm : Form
         };
 
         optionsToolStripMenuItem.DropDownItems.Add(CreateThemeMenu());
+        optionsToolStripMenuItem.DropDownItems.Add(CreateLoggingMenu());
+    }
+
+    /// <summary>
+    /// Builds the Options → Logging menu from the persisted toggles. Errors and audit entries
+    /// are independent: a user can keep crash reports while dropping the audit trail.
+    /// </summary>
+    /// <returns>The submenu listing the two checkable logging settings.</returns>
+    private ToolStripMenuItem CreateLoggingMenu()
+    {
+        var menu = new ToolStripMenuItem("Logging");
+
+        var errors = new ToolStripMenuItem("Errors and crashes")
+        {
+            CheckOnClick = true,
+            Checked = _configService.Config.LogErrors,
+            ToolTipText = "Writes failures and unhandled exceptions to the log file.",
+        };
+        errors.CheckedChanged += (_, _) =>
+        {
+            _configService.Config.LogErrors = errors.Checked;
+
+            // Persist immediately like the other options, so the choice survives even a crash.
+            _configService.Save();
+        };
+
+        var audit = new ToolStripMenuItem("Audit entries")
+        {
+            CheckOnClick = true,
+            Checked = _configService.Config.LogAudit,
+            ToolTipText = "Also logs noteworthy events: drift, apply runs, import/export, refresh, start.",
+        };
+        audit.CheckedChanged += (_, _) =>
+        {
+            _configService.Config.LogAudit = audit.Checked;
+            _configService.Save();
+        };
+
+        menu.DropDownItems.Add(errors);
+        menu.DropDownItems.Add(audit);
+        return menu;
     }
 
     /// <summary>
@@ -524,7 +565,19 @@ internal partial class MainForm : Form
         applyStatusLabel.Text = string.Empty;
         _applyStatusTimer.Stop();
 
-        _envService.Reload();
+        try
+        {
+            _envService.Reload();
+        }
+        catch (Exception ex)
+        {
+            // Reload leaves the previous rows in place when the read throws.
+            _log.Error("Refresh failed; the previous rows were kept.", ex);
+            DialogHelper.ShowError("The variables could not be re-read from the system.", "Refresh");
+            return;
+        }
+
+        _log.Info("Workspace refreshed from the system.");
 
         // The reloaded models start clean; review both scopes again and refresh the status strip.
         _corruption.RequestScanAll();
@@ -549,10 +602,12 @@ internal partial class MainForm : Form
         }
         catch (HttpRequestException ex) when (ex.InnerException is SocketException)
         {
+            _log.Info("Update check failed: no internet connection.");
             DialogHelper.ShowInfo("Cannot access the internet", "Updater");
         }
         catch (HttpRequestException ex) when (ex.StatusCode == HttpStatusCode.NotFound)
         {
+            _log.Info("Update check failed: the repository returned 404.");
             DialogHelper.ShowInfo("The repository is unavailable.\nCheck the owners webpage.", "Updater");
         }
         catch (OperationCanceledException ex)
@@ -878,6 +933,10 @@ internal partial class MainForm : Form
         ShowTransientStatus(
             $"Exported {review.SelectedEntries.Count} " +
             $"{(review.SelectedEntries.Count == 1 ? "variable" : "variables")} to {Path.GetFileName(path)}");
+
+        _log.Info(
+            $"Exported {review.SelectedEntries.Count} " +
+            $"{(review.SelectedEntries.Count == 1 ? "variable" : "variables")} to {Path.GetFileName(path)} ({(reg ? ".reg" : ".json")}).");
     }
 
     /// <summary>
@@ -940,7 +999,9 @@ internal partial class MainForm : Form
 
         // Each import raised its one list refresh, so the grids, the status strip and the
         // corruption overlay are already up to date.
-        ShowTransientStatus(DescribeImport(user, machine, machineSkipped));
+        var summary = DescribeImport(user, machine, machineSkipped);
+        ShowTransientStatus(summary);
+        _log.Info($"Import from {Path.GetFileName(dialog.FileName)}: {summary}");
     }
 
     /// <summary>

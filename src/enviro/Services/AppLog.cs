@@ -1,6 +1,17 @@
 namespace enviro.Services;
 
 /// <summary>
+/// How much the log keeps: <see cref="Off"/> drops everything, <see cref="Errors"/> keeps only
+/// failures and unhandled exceptions, <see cref="Full"/> also keeps the audit entries.
+/// </summary>
+internal enum LogLevel
+{
+    Off,
+    Errors,
+    Full,
+}
+
+/// <summary>
 /// Single funnel for failures the app survives, for unhandled exceptions and for audit entries.
 /// </summary>
 internal interface IAppLog
@@ -11,9 +22,16 @@ internal interface IAppLog
     string FilePath { get; }
 
     /// <summary>
+    /// The active level; entries below it are dropped. Defaults to <see cref="LogLevel.Full"/>
+    /// and is driven by the persisted settings.
+    /// </summary>
+    LogLevel Level { get; set; }
+
+    /// <summary>
     /// Appends one entry, with the exception's details when there is one.
     /// </summary>
-    /// <param name="message">What failed, in one sentence.</param>
+    /// <param name="message">What failed, in one sentence. Never pass variable values here:
+    /// paths, URLs and exceptions are redacted centrally by <see cref="LogRedactor"/>.</param>
     /// <param name="exception">The failure to attach, or null when there is nothing to attach.</param>
     void Error(string message, Exception? exception = null);
 
@@ -21,7 +39,8 @@ internal interface IAppLog
     /// Appends one audit entry: a noteworthy event that is not a failure, e.g. a variable that
     /// changed outside enviro.
     /// </summary>
-    /// <param name="message">What happened, in one sentence.</param>
+    /// <param name="message">What happened, in one sentence. Never pass variable values here:
+    /// paths, URLs and exceptions are redacted centrally by <see cref="LogRedactor"/>.</param>
     void Info(string message);
 }
 
@@ -30,14 +49,17 @@ internal interface IAppLog
 /// </summary>
 /// <remarks>
 /// It is written from crash handlers, so a logging failure is swallowed: the log must never
-/// produce a second failure on a path that is already reporting one.
+/// produce a second failure on a path that is already reporting one. Every entry is redacted
+/// on the way in by <see cref="LogRedactor"/>: control characters are escaped (one entry always
+/// stays one physical line), paths become placeholders, secrets in key=value pairs, URL query
+/// strings and long tokens are masked, and exceptions are rendered without input-file fragments.
 /// </remarks>
 internal sealed class AppLog : IAppLog
 {
     /// <summary>
     /// Size at which the current file becomes <c>enviro.log.old</c> before the next append.
     /// </summary>
-    public const long MaxBytes = 256 * 1024;
+    public const long MaxBytes = 1024 * 1024;
 
     private readonly object _gate = new();
 
@@ -46,15 +68,31 @@ internal sealed class AppLog : IAppLog
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Enviro", "enviro.log");
 
     /// <inheritdoc />
-    public void Error(string message, Exception? exception = null)
-    {
-        var entry = $"{DateTime.Now:yyyy-MM-dd HH:mm:ss} {message}{Environment.NewLine}";
+    public LogLevel Level { get; set; } = LogLevel.Full;
 
-        if (exception is not null)
-            entry += exception + Environment.NewLine;
+    /// <inheritdoc />
+    public void Error(string message, Exception? exception = null) => Write(LogLevel.Errors, "ERROR", message, exception);
+
+    /// <inheritdoc />
+    public void Info(string message) => Write(LogLevel.Full, "INFO", message, null);
+
+    /// <summary>
+    /// Builds one tagged, fully redacted entry and appends it, unless the active
+    /// <see cref="Level"/> drops it. The whole body is inside the
+    /// try: even a redaction failure must not escape into the crash path.
+    /// </summary>
+    private void Write(LogLevel required, string tag, string message, Exception? exception)
+    {
+        if (Level < required)
+            return;
 
         try
         {
+            var entry = $"{DateTime.Now:yyyy-MM-dd HH:mm:ss} [{tag}] {LogRedactor.Redact(message)}{Environment.NewLine}";
+
+            if (exception is not null)
+                entry += LogRedactor.RenderException(exception) + Environment.NewLine;
+
             lock (_gate)
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);
@@ -67,9 +105,6 @@ internal sealed class AppLog : IAppLog
             // Logging must never break the caller, least of all the crash path.
         }
     }
-
-    /// <inheritdoc />
-    public void Info(string message) => Error(message);
 
     /// <summary>
     /// Moves the live file to <c>enviro.log.old</c> once it reaches <see cref="MaxBytes"/>.

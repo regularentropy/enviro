@@ -201,8 +201,12 @@ internal sealed class RegFileService(IAppLog log, IVariableFileService variableF
         var machine = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         EnvironmentalVariableType? scope = null;
 
+        var lineNumber = 0;
+
         foreach (var line in ContinuationsJoined(physicalLines))
         {
+            lineNumber++;
+
             if (line.Trim().Length == 0)
                 continue;
 
@@ -218,7 +222,9 @@ internal sealed class RegFileService(IAppLog log, IVariableFileService variableF
             var match = ValueLine.Match(line);
             if (!match.Success)
             {
-                log.Error($"Could not read variables from {path}: skipped an unrecognised line ({line}).");
+                // Line number and length only — never the line itself: an unrecognised line can
+                // still carry a value (e.g. @="secret"), and values must not reach the plaintext log.
+                log.Error($"Could not read variables from {path}: skipped unrecognised line {lineNumber} ({line.Length} chars).");
                 continue;
             }
 

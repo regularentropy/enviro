@@ -78,6 +78,7 @@ internal class ConfigService : IConfigService
         IsDirty = loaded is null || migrated;
         Config = loaded ?? new ConfigModel { EnableCorruptedValidation = true };
 
+        ApplyLogLevel();
         Config.PropertyChanged += OnConfigChanged;
     }
 
@@ -130,5 +131,20 @@ internal class ConfigService : IConfigService
     private void OnConfigChanged(object? sender, PropertyChangedEventArgs e)
     {
         IsDirty = true;
+
+        if (e.PropertyName is nameof(ConfigModel.LogErrors) or nameof(ConfigModel.LogAudit))
+            ApplyLogLevel();
     }
+
+    /// <summary>
+    /// Pushes the persisted logging toggles into the log: both on is <see cref="LogLevel.Full"/>,
+    /// errors only is <see cref="LogLevel.Errors"/>, both off is <see cref="LogLevel.Off"/>.
+    /// </summary>
+    private void ApplyLogLevel() =>
+        _log.Level = Config switch
+        {
+            { LogErrors: true, LogAudit: true } => LogLevel.Full,
+            { LogErrors: true } => LogLevel.Errors,
+            _ => LogLevel.Off,
+        };
 }

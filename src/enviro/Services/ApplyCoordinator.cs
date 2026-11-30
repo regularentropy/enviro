@@ -16,7 +16,7 @@ internal sealed record ApplyOutcome(bool Succeeded, string Message);
 /// <param name="_es">The store whose pending rows are applied and counted.</param>
 /// <param name="_adapter">Where the tracked states are written to Windows.</param>
 /// <param name="_undo">Where the run is recorded as one undo step.</param>
-internal sealed class ApplyCoordinator(IEnvService _es, IEnvAdapter _adapter, IUndoHistory _undo)
+internal sealed class ApplyCoordinator(IEnvService _es, IEnvAdapter _adapter, IUndoHistory _undo, IAppLog _log)
 {
     /// <summary>
     /// The number of rows pending across both scopes.
@@ -41,6 +41,13 @@ internal sealed class ApplyCoordinator(IEnvService _es, IEnvAdapter _adapter, IU
         // a skipped machine scope (non-elevated session) leaves its rows pending, and those
         // must not be reported as applied.
         var applied = result.UserApplied + result.MachineApplied;
+
+        // Audit trail: one entry per apply run. A failed row is already logged as an error by
+        // the adapter with its exception, so here only the run's outcome is recorded.
+        if (result.Succeeded)
+            _log.Info($"Applied {applied} {(applied == 1 ? "change" : "changes")} ({result.UserApplied} User, {result.MachineApplied} Machine).");
+        else
+            _log.Info($"Apply run stopped at the {result.FailedScope} variable \"{result.FailedModel?.Name}\": {result.Error}");
 
         return result.Succeeded
             ? new ApplyOutcome(true, $"Applied {applied} {(applied == 1 ? "change" : "changes")}")

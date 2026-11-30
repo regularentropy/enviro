@@ -70,7 +70,7 @@ public class ApplyCoordinatorTests
         var history = new UndoHistory();
         var env = new EnvService(history);
         var adapter = new FakeAdapter(env, failOn);
-        return (env, history, adapter, new ApplyCoordinator(env, adapter, history));
+        return (env, history, adapter, new ApplyCoordinator(env, adapter, history, new FakeLog()));
     }
 
     private static void Seed(EnvService env, string name, string value) =>
@@ -161,7 +161,7 @@ public class ApplyCoordinatorTests
         env.Machine.Delete(m);
 
         var adapter = new FakeAdapter(env, failOn: m);
-        var coord = new ApplyCoordinator(env, adapter, history); // same history the service records on
+        var coord = new ApplyCoordinator(env, adapter, history, new FakeLog()); // same history the service records on
 
         var outcome = await coord.ApplyAsync();
 

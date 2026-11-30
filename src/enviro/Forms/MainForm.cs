@@ -658,31 +658,46 @@ internal partial class MainForm : Form
             ShowUpdateAvailable(update);
             ShowUpdateForm(update);
         }
-        catch (HttpRequestException ex) when (ex.InnerException is SocketException)
+        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException)
         {
-            _log.Info("Update check failed: no internet connection.");
-            DialogHelper.ShowInfo("Cannot access the internet", "Updater");
-        }
-        catch (HttpRequestException ex) when (ex.StatusCode == HttpStatusCode.NotFound)
-        {
-            _log.Info("Update check failed: the repository returned 404.");
-            DialogHelper.ShowInfo("The repository is unavailable.\nCheck the owners webpage.", "Updater");
-        }
-        catch (HttpRequestException ex)
-        {
-            // Any other HTTP failure (5xx, DNS, TLS, …) still deserves a plain answer.
-            _log.Error("Update check failed.", ex);
-            DialogHelper.ShowInfo("Cannot check for updates right now.", "Updater");
-        }
-        catch (OperationCanceledException ex)
-        {
-            // HttpClient timeout: the host never answered.
-            _log.Error("Update check timed out.", ex);
-            DialogHelper.ShowInfo("Cannot access the internet", "Updater");
+            ReportUpdateCheckFailure(ex);
         }
         finally
         {
             checkForUpdatesToolStripMenuItem.Enabled = true;
+        }
+    }
+
+    /// <summary>
+    /// Reports one failed update check: no connection and a missing repository are Info entries,
+    /// every other failure is an Error; the dialog text names the cause.
+    /// </summary>
+    /// <param name="ex">The exception the check threw.</param>
+    private void ReportUpdateCheckFailure(Exception ex)
+    {
+        switch (ex)
+        {
+            case HttpRequestException { InnerException: SocketException }:
+                _log.Info("Update check failed: no internet connection.");
+                DialogHelper.ShowInfo("Cannot access the internet", "Updater");
+                break;
+
+            case HttpRequestException { StatusCode: HttpStatusCode.NotFound }:
+                _log.Info("Update check failed: the repository returned 404.");
+                DialogHelper.ShowInfo("The repository is unavailable.\nCheck the owners webpage.", "Updater");
+                break;
+
+            // Any other HTTP failure (5xx, DNS, TLS, …) still deserves a plain answer.
+            case HttpRequestException http:
+                _log.Error("Update check failed.", http);
+                DialogHelper.ShowInfo("Cannot check for updates right now.", "Updater");
+                break;
+
+            // HttpClient timeout: the host never answered.
+            case OperationCanceledException oce:
+                _log.Error("Update check timed out.", oce);
+                DialogHelper.ShowInfo("Cannot access the internet", "Updater");
+                break;
         }
     }
 
@@ -982,7 +997,7 @@ internal partial class MainForm : Form
         if (review.ShowDialog(this) != DialogResult.OK)
             return;
 
-        if (files.Save(path, BuildFile(review.SelectedEntries)) is { } error)
+        if (files.Save(path, VariableFile.FromEntries(review.SelectedEntries)) is { } error)
         {
             DialogHelper.ShowError(error, "Export variables");
             return;
@@ -1060,36 +1075,6 @@ internal partial class MainForm : Form
         var summary = DescribeImport(user, machine, machineSkipped);
         ShowTransientStatus(summary);
         _log.Info($"Import from {Path.GetFileName(dialog.FileName)}: {summary}");
-    }
-
-    /// <summary>
-    /// Builds the document from the entries the review window kept, leaving a scope out entirely
-    /// when none of its entries were selected.
-    /// </summary>
-    /// <param name="entries">The checked entries.</param>
-    /// <returns>The document to write.</returns>
-    private static VariableFile BuildFile(IReadOnlyList<VariableFileEntry> entries) =>
-        new()
-        {
-            Version = VariableFile.CurrentVersion,
-            User = Section(entries, EnvironmentalVariableType.User),
-            Machine = Section(entries, EnvironmentalVariableType.Machine),
-        };
-
-    /// <summary>
-    /// Turns one scope's checked entries into a name-keyed section.
-    /// </summary>
-    /// <param name="entries">The checked entries.</param>
-    /// <param name="scope">The scope to collect.</param>
-    /// <returns>The section, or null when no entry of that scope was selected.</returns>
-    private static Dictionary<string, string>? Section(
-        IReadOnlyList<VariableFileEntry> entries, EnvironmentalVariableType scope)
-    {
-        var selected = entries.Where(entry => entry.Scope == scope).ToList();
-
-        return selected.Count == 0
-            ? null
-            : selected.ToDictionary(entry => entry.Name, entry => entry.Value);
     }
 
     /// <summary>

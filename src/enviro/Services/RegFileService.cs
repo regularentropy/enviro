@@ -206,7 +206,8 @@ internal sealed class RegFileService(IAppLog log, IVariableFileService variableF
                 _ => null,
             };
 
-            // shortcut: delete directives and non-string value types are skipped on .reg import, upgrade if delete-on-import is needed.
+            // Deletion directives ("name"=-) are skipped on purpose: importing never deletes,
+            // so a .reg export round-trips only the values it carries.
             if (body == "-")
             {
                 log.Error($"Could not read variables from {path}: skipped the deletion directive for '{name}'.");

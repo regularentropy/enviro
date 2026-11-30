@@ -50,6 +50,36 @@ internal sealed record VariableFile
 
     private static IReadOnlyList<KeyValuePair<string, string>> Entries(Dictionary<string, string>? section) =>
         section is null ? [] : [.. section];
+
+    /// <summary>
+    /// Builds the document from the entries a review window kept, leaving a scope out entirely
+    /// when none of its entries were selected.
+    /// </summary>
+    /// <param name="entries">The checked entries.</param>
+    /// <returns>The document to write.</returns>
+    public static VariableFile FromEntries(IReadOnlyList<VariableFileEntry> entries) =>
+        new()
+        {
+            Version = CurrentVersion,
+            User = SectionOf(entries, EnvironmentalVariableType.User),
+            Machine = SectionOf(entries, EnvironmentalVariableType.Machine),
+        };
+
+    /// <summary>
+    /// Turns one scope's checked entries into a name-keyed section.
+    /// </summary>
+    /// <param name="entries">The checked entries.</param>
+    /// <param name="scope">The scope to collect.</param>
+    /// <returns>The section, or null when no entry of that scope was selected.</returns>
+    private static Dictionary<string, string>? SectionOf(
+        IReadOnlyList<VariableFileEntry> entries, EnvironmentalVariableType scope)
+    {
+        var selected = entries.Where(entry => entry.Scope == scope).ToList();
+
+        return selected.Count == 0
+            ? null
+            : selected.ToDictionary(entry => entry.Name, entry => entry.Value);
+    }
 }
 
 /// <summary>

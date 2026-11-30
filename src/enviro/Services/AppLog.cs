@@ -45,7 +45,9 @@ internal interface IAppLog
 }
 
 /// <summary>
-/// Append-only text log at <c>%APPDATA%\Enviro\enviro.log</c> with one rotated backup and a size cap.
+/// Append-only text log with one rotated backup and a size cap: under
+/// <c>%APPDATA%\Enviro\enviro.log</c> for the installed layout, inside the app folder's
+/// <c>data</c> subfolder for the portable one (see <see cref="StoragePaths"/>).
 /// </summary>
 /// <remarks>
 /// It is written from crash handlers, so a logging failure is swallowed: the log must never
@@ -66,14 +68,8 @@ internal sealed class AppLog : IAppLog
     private readonly object _gate = new();
 
     /// <summary>
-    /// The default location under <c>%APPDATA%</c>.
-    /// </summary>
-    public AppLog() : this(DefaultFilePath)
-    {
-    }
-
-    /// <summary>
-    /// Writes to <paramref name="filePath"/>; the seam tests use to stay off the real log file.
+    /// Writes to <paramref name="filePath"/>: Program passes the layout-appropriate path from
+    /// <see cref="StoragePaths"/>, the tests pass a temp file to stay off the real log.
     /// </summary>
     /// <remarks>
     /// The path is injected rather than read from an overridden <c>APPDATA</c>/
@@ -82,9 +78,6 @@ internal sealed class AppLog : IAppLog
     /// Linux only.
     /// </remarks>
     internal AppLog(string filePath) => FilePath = filePath;
-
-    private static string DefaultFilePath => Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Enviro", "enviro.log");
 
     /// <inheritdoc />
     public string FilePath { get; }

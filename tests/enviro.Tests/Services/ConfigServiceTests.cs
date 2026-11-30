@@ -249,6 +249,49 @@ public class ConfigServiceTests : IDisposable
     }
 
     [Fact]
+    public void A_portable_first_run_adopts_the_appdata_config_once_and_saves_into_data()
+    {
+        // Portable shape: primary = <appdir>\data\config.json, adoption source = %APPDATA% one.
+        var dataDir = Path.Combine(_dir, "data");
+        var portableConfig = Path.Combine(dataDir, "config.json");
+        var appDataConfig = Path.Combine(_dir, "appdata-config.json");
+        File.WriteAllText(appDataConfig, """{"EnableCorruptedValidation": false, "Theme": "Dark"}""");
+
+        var service = new ConfigService(_log, portableConfig, appDataConfig);
+
+        Assert.False(service.Config.EnableCorruptedValidation);
+        Assert.Equal(ThemePreference.Dark, service.Config.Theme);
+        Assert.True(service.IsDirty); // adopted: the next save moves it to the portable location
+        Assert.False(File.Exists(portableConfig));
+
+        service.Save();
+
+        Assert.True(File.Exists(portableConfig));
+        Assert.True(File.Exists(appDataConfig)); // adopted, never overwritten or deleted
+        Assert.Contains("\"Dark\"", File.ReadAllText(appDataConfig));
+
+        var reloaded = new ConfigService(_log, portableConfig, appDataConfig);
+        Assert.False(reloaded.IsDirty);
+        Assert.Equal(ThemePreference.Dark, reloaded.Config.Theme);
+    }
+
+    [Fact]
+    public void A_portable_config_already_in_data_wins_over_the_appdata_one()
+    {
+        var dataDir = Path.Combine(_dir, "data");
+        Directory.CreateDirectory(dataDir);
+        var portableConfig = Path.Combine(dataDir, "config.json");
+        File.WriteAllText(portableConfig, """{"Theme": "Light"}""");
+        var appDataConfig = Path.Combine(_dir, "appdata-config.json");
+        File.WriteAllText(appDataConfig, """{"Theme": "Dark"}""");
+
+        var service = new ConfigService(_log, portableConfig, appDataConfig);
+
+        Assert.Equal(ThemePreference.Light, service.Config.Theme);
+        Assert.False(service.IsDirty);
+    }
+
+    [Fact]
     public void Window_and_view_state_round_trips_through_the_file()
     {
         var service = NewService();

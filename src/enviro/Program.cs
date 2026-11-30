@@ -26,8 +26,12 @@ namespace enviro
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
 
-            // Built before the container: the crash path must not depend on DI.
-            var appLog = new AppLog();
+            var baseDirectory = AppContext.BaseDirectory;
+            var portable = IsPortableLayout(baseDirectory);
+
+            // Built before the container: the crash path must not depend on DI. The portable
+            // layout keeps the log inside the app folder; installed keeps it under %APPDATA%.
+            var appLog = new AppLog(StoragePaths.LogFile(baseDirectory, portable));
 
             var version = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version;
             appLog.Info($"Enviro {version?.Major}.{version?.Minor}.{version?.Build} started.");
@@ -112,6 +116,16 @@ namespace enviro
                 if (configManager.IsDirty) configManager.Save();
             };
 
+            // A portable copy in a read-only folder can neither save settings nor write the
+            // log; say so at startup instead of failing silently on every save.
+            if (portable && !StoragePaths.IsWritable(StoragePaths.PortableDataDirectory(baseDirectory)))
+            {
+                DialogHelper.ShowError(
+                    "Enviro cannot write to its own folder, so settings and the log cannot be saved.\n\n" +
+                    "Move the Enviro folder somewhere writable (for example your Documents folder) and start it from there.",
+                    "Folder is not writable");
+            }
+
             Application.Run(mainForm);
         }
 
@@ -148,6 +162,31 @@ namespace enviro
 
             return File.Exists(Path.Combine(baseDirectory, "Update.exe"))
                 || (updateExePath is { Length: > 0 } && File.Exists(updateExePath));
+        }
+
+        /// <summary>
+        /// True for the portable layout — the same rule as <see cref="IsInstalledLayout"/>:
+        /// a `.portable` marker next to the exe, or no installed layout at all. Storage
+        /// (settings and log) follows this flag, so it can never disagree with the update mode.
+        /// </summary>
+        internal static bool IsPortableLayout(string baseDirectory, string? updateExePath) =>
+            !IsInstalledLayout(baseDirectory, updateExePath);
+
+        /// <summary>
+        /// <see cref="IsPortableLayout(string, string?)"/> with the locator's updater path.
+        /// A detection failure counts as portable, exactly like <see cref="DetectInstalledMode"/>:
+        /// the app must never fail to start over it.
+        /// </summary>
+        internal static bool IsPortableLayout(string baseDirectory)
+        {
+            try
+            {
+                return IsPortableLayout(baseDirectory, VelopackLocator.Current.UpdateExePath);
+            }
+            catch (Exception)
+            {
+                return true;
+            }
         }
 
         /// <summary>

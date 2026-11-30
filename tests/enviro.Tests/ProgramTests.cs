@@ -62,4 +62,19 @@ public class ProgramTests : IDisposable
         Assert.False(Program.IsInstalledLayout(baseDir, string.Empty));
         Assert.False(Program.IsInstalledLayout(baseDir, Path.Combine(_dir, "missing", "Update.exe")));
     }
+
+    [Fact]
+    public void Storage_layout_follows_the_same_detection_as_the_update_layout()
+    {
+        var zip = TempDir("zip-storage");
+        File.WriteAllText(Path.Combine(zip, ".portable"), string.Empty);
+        Assert.True(Program.IsPortableLayout(zip, updateExePath: null));
+
+        var flat = TempDir("flat-storage");
+        File.WriteAllText(Path.Combine(flat, "Update.exe"), "updater");
+        Assert.False(Program.IsPortableLayout(flat, updateExePath: null));
+
+        var bare = TempDir("bare-storage");
+        Assert.True(Program.IsPortableLayout(bare, updateExePath: null));
+    }
 }

@@ -32,10 +32,18 @@ internal class ConfigService : IConfigService
 
     private readonly IAppLog _log;
 
-    /// <summary>Where settings are written: under <c>%APPDATA%</c>, so a read-only install folder can still save.</summary>
+    /// <summary>
+    /// Where settings are written: under <c>%APPDATA%</c> for the installed layout (so a
+    /// read-only install folder can still save), in the app folder's <c>data</c> subfolder
+    /// for the portable one.
+    /// </summary>
     private readonly string ConfigPath;
 
-    /// <summary>The location used before DS-05: read once for migration, never written.</summary>
+    /// <summary>
+    /// The location used before the current one: beside the exe for installed runs, under
+    /// <c>%APPDATA%</c> for portable runs adopting an installed config. Read once for
+    /// migration, never written.
+    /// </summary>
     private readonly string LegacyConfigPath;
 
     /// <inheritdoc />
@@ -47,14 +55,21 @@ internal class ConfigService : IConfigService
     }
 
     /// <param name="log">Where load and save failures are recorded.</param>
-    /// <param name="configPath">An explicit config file path, or null for the %APPDATA% one; tests pass a temp path.</param>
-    internal ConfigService(IAppLog log, string? configPath)
+    /// <param name="configPath">An explicit config file path, or null to resolve it from the
+    /// detected layout; tests pass a temp path, which also skips layout detection (the Velopack
+    /// locator is unavailable there).</param>
+    /// <param name="legacyPath">An explicit adoption source, or null to resolve it from the layout.</param>
+    internal ConfigService(IAppLog log, string? configPath, string? legacyPath = null)
     {
         _log = log;
 
-        ConfigPath = configPath ?? Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Enviro", "config.json");
-        LegacyConfigPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "config.json");
+        var baseDirectory = AppContext.BaseDirectory;
+        var portable = configPath is null && Program.IsPortableLayout(baseDirectory);
+
+        ConfigPath = configPath ?? StoragePaths.ConfigFile(baseDirectory, portable);
+        LegacyConfigPath = legacyPath ?? (portable
+            ? Path.Combine(StoragePaths.AppDataFolder, StoragePaths.ConfigFileName)
+            : Path.Combine(baseDirectory, StoragePaths.ConfigFileName));
 
         Init();
     }

@@ -28,10 +28,10 @@ jobs:
         run: |
           $v = dotnet msbuild src/enviro/enviro.csproj -getProperty:Version
           echo "VERSION=$v" >> $env:GITHUB_OUTPUT
-      # Authenticode (requires the certificate as secrets). Until the certificate exists the
-      # SHA256 hashes below are published in the release notes instead, so a downloaded package
-      # is always verifiable; Velopack additionally verifies every package against the SHA in
-      # RELEASES over HTTPS, and nothing downloaded is ever executed.
+      # Authenticode (requires the certificate as secrets). Signed or not, a download stays
+      # verifiable: the "Generate SHA256SUMS.txt" step below publishes the hashes with the
+      # release, and Velopack independently checks every package against the SHA in RELEASES
+      # over HTTPS. Nothing downloaded is ever executed.
       - name: Authenticode sign binaries
         # Gate on a repository variable, not the secret itself: the secrets context is not
         # allowed in step-level if. Set repository variable CODE_SIGNING=true once the
@@ -84,8 +84,53 @@ jobs:
       - name: Zip portable artifact
         shell: pwsh
         run: |
-          $items = Get-ChildItem ./publish/win-x64 | Where-Object { $_.Name -ne 'Update.exe' }
-          Compress-Archive -Path $items.FullName -DestinationPath ./Enviro-${{ steps.version.outputs.VERSION }}-win-x64-portable.zip -Force
+          # .portable marker: Velopack's locator classifies a layout as portable by this file
+          # (IsPortable = <root>/.portable exists), so the zip must carry it or the app thinks
+          # it is installed. Created only for the zip and removed afterwards, so the nupkg
+          # built earlier from the same dir stays clean.
+          $zip = "./Enviro-${{ steps.version.outputs.VERSION }}-win-x64-portable.zip"
+          $marker = Join-Path ./publish/win-x64 ".portable"
+          New-Item -ItemType File -Path $marker -Force | Out-Null
+          try {
+            $items = Get-ChildItem ./publish/win-x64 | Where-Object { $_.Name -ne 'Update.exe' }
+            Compress-Archive -Path $items.FullName -DestinationPath $zip -Force
+          } catch {
+            # A half-written archive must never reach the hash/release steps below — they
+            # check only that the zip exists.
+            if (Test-Path $zip) { Remove-Item $zip -Force }
+            throw
+          } finally {
+            Remove-Item $marker -Force
+          }
+      # SHA256SUMS.txt lets portable users verify what they download against the release page;
+      # generated here so the hashes can never be pasted by hand or forgotten. Covers every
+      # feed file in ./Releases plus the portable zip.
+      - name: Generate SHA256SUMS.txt
+        shell: pwsh
+        run: |
+          $zip = "./Enviro-${{ steps.version.outputs.VERSION }}-win-x64-portable.zip"
+          $lines = Get-ChildItem ./Releases -File | ForEach-Object {
+            "$((Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower())  $($_.Name)"
+          }
+          $lines += "$((Get-FileHash $zip -Algorithm SHA256).Hash.ToLower())  $(Split-Path $zip -Leaf)"
+          $lines | Set-Content -Path ./Releases/SHA256SUMS.txt -Encoding utf8
+      # The draft-and-publish-by-hand policy is deliberate (see the release step below), but a draft
+      # nobody published keeps both update feeds — the Velopack feed and /releases/latest — on the
+      # previous version, and nothing else in this workflow notices. Catch it before another draft
+      # piles up. A re-run of the same version is allowed: its own draft has the current tag.
+      - name: Fail when an earlier release draft is still unpublished
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $tag = "v${{ steps.version.outputs.VERSION }}"
+          $drafts = @(gh api "/repos/$env:GITHUB_REPOSITORY/releases?per_page=30" |
+            ConvertFrom-Json |
+            Where-Object { $_.draft -and $_.tag_name -ne $tag })
+          if ($drafts.Count -gt 0) {
+            $list = ($drafts | ForEach-Object { "  $($_.tag_name) (created $($_.created_at))" }) -join "`n"
+            throw "Unpublished release draft(s) still exist:`n$list`nPublish the draft with its notes before cutting a new release; until then both update feeds advertise the previous version."
+          }
       # Release carries the updater feed (nupkg + releases.win.json + RELEASES), the Setup.exe
       # installer, and the portable zip. Created as a draft with an empty body and
       # make_latest=false: the notes are written manually before publishing, and it must not
@@ -98,7 +143,7 @@ jobs:
         run: |
           $ver = "${{ steps.version.outputs.VERSION }}"
           $tag = "v$ver"
-          $files = Get-ChildItem ./Releases -File | Where-Object { $_.Extension -in '.nupkg', '.msi' -or $_.Name -like '*-Setup.exe' -or $_.Name -eq 'RELEASES' -or $_.Name -like 'releases*.json' } | ForEach-Object { $_.FullName }
+          $files = Get-ChildItem ./Releases -File | Where-Object { $_.Extension -in '.nupkg', '.msi' -or $_.Name -like '*-Setup.exe' -or $_.Name -eq 'RELEASES' -or $_.Name -eq 'SHA256SUMS.txt' -or $_.Name -like 'releases*.json' } | ForEach-Object { $_.FullName }
           if (-not $files) { throw "vpk pack produced no release files in ./Releases" }
           $zip = "./Enviro-$ver-win-x64-portable.zip"
           if (-not (Test-Path $zip)) { throw "portable zip missing: $zip" }

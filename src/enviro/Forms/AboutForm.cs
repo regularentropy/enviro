@@ -8,7 +8,7 @@ internal partial class AboutForm : Form
 {
     private readonly MetadataRepository _mr;
     private readonly IAppLog _log;
-    public AboutForm(MetadataRepository mr, IAppLog log)
+    public AboutForm(MetadataRepository mr, IAppLog log, IUpdateInstaller installer)
     {
         InitializeComponent();
 
@@ -33,7 +33,10 @@ internal partial class AboutForm : Form
 
         Text = $"About {_mr.Title}";
         titleLabel.Text = _mr.Title;
-        versionLabel.Text = $"Version {_mr.Version}";
+        versionLabel.Text = $"Version {_mr.DisplayVersion}";
+        modeLabel.Text = installer.IsAvailable
+            ? "Installed — updates on restart"
+            : "Portable — manual updates";
         copyrightLabel.Text = _mr.Copyright;
 
         // Each link carries its own destination, so one handler serves all three.

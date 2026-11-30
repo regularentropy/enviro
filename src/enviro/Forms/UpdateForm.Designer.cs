@@ -42,6 +42,7 @@ namespace enviro.Forms
             updateButton = new Button();
             restartButton = new Button();
             openReleaseButton = new Button();
+            ignoreButton = new Button();
             closeButton = new Button();
             tableLayoutPanel1.SuspendLayout();
             headerLayout.SuspendLayout();
@@ -192,16 +193,18 @@ namespace enviro.Forms
             // buttonLayout
             //
             buttonLayout.AutoSize = true;
-            buttonLayout.ColumnCount = 5;
+            buttonLayout.ColumnCount = 6;
             buttonLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+            buttonLayout.ColumnStyles.Add(new ColumnStyle());
             buttonLayout.ColumnStyles.Add(new ColumnStyle());
             buttonLayout.ColumnStyles.Add(new ColumnStyle());
             buttonLayout.ColumnStyles.Add(new ColumnStyle());
             buttonLayout.ColumnStyles.Add(new ColumnStyle());
             buttonLayout.Controls.Add(updateButton, 1, 0);
             buttonLayout.Controls.Add(restartButton, 2, 0);
-            buttonLayout.Controls.Add(openReleaseButton, 3, 0);
-            buttonLayout.Controls.Add(closeButton, 4, 0);
+            buttonLayout.Controls.Add(ignoreButton, 3, 0);
+            buttonLayout.Controls.Add(openReleaseButton, 4, 0);
+            buttonLayout.Controls.Add(closeButton, 5, 0);
             buttonLayout.Dock = DockStyle.Fill;
             buttonLayout.Location = new Point(12, 398);
             buttonLayout.Margin = new Padding(0);
@@ -241,16 +244,30 @@ namespace enviro.Forms
             restartButton.Visible = false;
             restartButton.Click += restartButton_Click;
             //
+            // ignoreButton
+            //
+            ignoreButton.AutoSize = true;
+            ignoreButton.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+            ignoreButton.Location = new Point(317, 0);
+            ignoreButton.Margin = new Padding(6, 0, 0, 0);
+            ignoreButton.MinimumSize = new Size(75, 23);
+            ignoreButton.Name = "ignoreButton";
+            ignoreButton.Size = new Size(75, 23);
+            ignoreButton.TabIndex = 2;
+            ignoreButton.Text = "&Ignore";
+            ignoreButton.UseVisualStyleBackColor = true;
+            ignoreButton.Click += ignoreButton_Click;
+            //
             // openReleaseButton
             //
             openReleaseButton.AutoSize = true;
             openReleaseButton.AutoSizeMode = AutoSizeMode.GrowAndShrink;
-            openReleaseButton.Location = new Point(360, 0);
+            openReleaseButton.Location = new Point(377, 0);
             openReleaseButton.Margin = new Padding(6, 0, 0, 0);
             openReleaseButton.MinimumSize = new Size(75, 23);
             openReleaseButton.Name = "openReleaseButton";
             openReleaseButton.Size = new Size(75, 23);
-            openReleaseButton.TabIndex = 2;
+            openReleaseButton.TabIndex = 3;
             openReleaseButton.Text = "&Open release page";
             openReleaseButton.UseVisualStyleBackColor = true;
             openReleaseButton.Click += openReleaseButton_Click;
@@ -259,19 +276,22 @@ namespace enviro.Forms
             //
             closeButton.AutoSize = true;
             closeButton.AutoSizeMode = AutoSizeMode.GrowAndShrink;
-            closeButton.Location = new Point(449, 0);
+            closeButton.Location = new Point(458, 0);
             closeButton.Margin = new Padding(6, 0, 0, 0);
             closeButton.MinimumSize = new Size(75, 23);
             closeButton.Name = "closeButton";
             closeButton.Size = new Size(75, 23);
-            closeButton.TabIndex = 3;
+            closeButton.TabIndex = 4;
             closeButton.Text = "Close";
             closeButton.UseVisualStyleBackColor = true;
             closeButton.Click += closeButton_Click;
             //
             // UpdateForm
             //
-            AcceptButton = openReleaseButton;
+            // Enter must not launch a browser from an informational window: where nothing can
+            // be staged, the default button closes instead, and the release page stays an
+            // explicit click.
+            AcceptButton = closeButton;
             AutoScaleDimensions = new SizeF(7F, 15F);
             AutoScaleMode = AutoScaleMode.Font;
             CancelButton = closeButton;
@@ -309,6 +329,7 @@ namespace enviro.Forms
         private TableLayoutPanel buttonLayout;
         private Button updateButton;
         private Button restartButton;
+        private Button ignoreButton;
         private Button openReleaseButton;
         private Button closeButton;
     }

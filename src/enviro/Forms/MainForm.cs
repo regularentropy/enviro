@@ -18,7 +18,9 @@ internal partial class MainForm : Form
     private readonly IEnvGridFactory _gridFactory;
     private readonly IEnvService _envService;
     private readonly IActionFactory<EnvModel> _entryFormFactory;
-    private readonly IUpdateService _updateService;
+    private readonly IUpdateChecker _checker;
+    private readonly IUpdateInstaller _installer;
+    private readonly MetadataRepository _mr;
     private readonly IConfigService _configService;
     private readonly ICorruptedPathService _corruption;
     private readonly IAppLog _log;
@@ -59,7 +61,7 @@ internal partial class MainForm : Form
     // The update the startup notification found; the status-strip label opens it on click.
     private UpdateResponse? _startupUpdate;
 
-    public MainForm(IEnvService es, IActionFactory<EnvModel> af, IUpdateService us, ITabFactory tf, IEnvGridFactory gf, Func<AboutForm> aboutForm, IConfigService cs, IAppLog log, ICorruptedPathService corruption, ApplyCoordinator applyCoordinator, IVariableFileService variableFiles, IUndoHistory undoHistory, IRegFileService regFiles, IDriftService drift)
+    public MainForm(IEnvService es, IActionFactory<EnvModel> af, IUpdateChecker checker, IUpdateInstaller installer, MetadataRepository mr, ITabFactory tf, IEnvGridFactory gf, Func<AboutForm> aboutForm, IConfigService cs, IAppLog log, ICorruptedPathService corruption, ApplyCoordinator applyCoordinator, IVariableFileService variableFiles, IUndoHistory undoHistory, IRegFileService regFiles, IDriftService drift)
     {
         InitializeComponent();
 
@@ -69,7 +71,9 @@ internal partial class MainForm : Form
 
         _tabFactory = tf;
         _gridFactory = gf;
-        _updateService = us;
+        _checker = checker;
+        _installer = installer;
+        _mr = mr;
         _envService = es;
         _entryFormFactory = af;
         _aboutFormFactory = aboutForm;
@@ -163,11 +167,12 @@ internal partial class MainForm : Form
         updateStatusLabel.Click += (_, _) =>
         {
             if (_startupUpdate is { } response)
-                new UpdateForm(response, _log, _updateService, _envService.HasChanges).ShowDialog(this);
+                ShowUpdateForm(response, this);
         };
 
         optionsToolStripMenuItem.DropDownItems.Add(CreateThemeMenu());
         optionsToolStripMenuItem.DropDownItems.Add(CreateLoggingMenu());
+        optionsToolStripMenuItem.DropDownItems.Add(CreateUpdateCheckToggle());
     }
 
     /// <summary>
@@ -208,6 +213,30 @@ internal partial class MainForm : Form
         menu.DropDownItems.Add(errors);
         menu.DropDownItems.Add(audit);
         return menu;
+    }
+
+    /// <summary>
+    /// Builds the Options → checkable toggle for the startup update check. Off by default, so
+    /// the app makes no network call at startup unless the user turns it on; with it off,
+    /// updates are checked only manually via Help → Check for updates.
+    /// </summary>
+    /// <returns>The checkable menu item bound to the persisted setting.</returns>
+    private ToolStripMenuItem CreateUpdateCheckToggle()
+    {
+        var item = new ToolStripMenuItem("Check for updates on startup")
+        {
+            CheckOnClick = true,
+            Checked = _configService.Config.CheckUpdatesOnStartup,
+            ToolTipText = "Checks for updates automatically when the app starts.",
+        };
+        item.CheckedChanged += (_, _) =>
+        {
+            _configService.Config.CheckUpdatesOnStartup = item.Checked;
+
+            // Persist immediately like the other options, so the choice survives even a crash.
+            _configService.Save();
+        };
+        return item;
     }
 
     /// <summary>
@@ -413,6 +442,30 @@ internal partial class MainForm : Form
     }
 
     /// <summary>
+    /// Arms Update.exe for the staged update and exits the process, which lets Update.exe apply
+    /// the package and relaunch. Exits only when arming succeeded — a failed arm leaves the app
+    /// running — and sets <see cref="_isRestarting"/> only then, so OnFormClosing skips the
+    /// unsaved-changes prompt exactly once for this exit.
+    /// </summary>
+    /// <returns>False when the restart could not be started and the app keeps running.</returns>
+    private bool RestartForUpdate()
+    {
+        if (!_installer.WaitExitThenApply())
+            return false;
+
+        // Recorded before the exit, so the relaunched app can announce the update once.
+        if (_installer.PendingVersion is { } staged)
+        {
+            _configService.Config.LastAppliedVersion = staged;
+            _configService.Save();
+        }
+
+        _isRestarting = true;
+        Application.Exit();
+        return true;
+    }
+
+    /// <summary>
     /// Applies the bounds passed by an elevation restart when they still fit one screen;
     /// every other launch centres the window.
     /// </summary>
@@ -598,17 +651,24 @@ internal partial class MainForm : Form
 
     private async void checkForUpdatesToolStripMenuItem_Click(object sender, EventArgs e)
     {
-        // Disabled while the check is in flight, so a second one cannot start.
+        // Disabled while the check is in flight, so a second one cannot start. The strip says
+        // what it is doing, because a disabled entry alone reads as a dead menu item.
         checkForUpdatesToolStripMenuItem.Enabled = false;
+        ShowTransientStatus("Checking for updates…");
         try
         {
-            var response = await _updateService.CheckForUpdatesAsync();
-            if (response is null)
+            var update = await _checker.CheckForUpdatesAsync();
+
+            if (update is null)
             {
+                ShowTransientStatus("No updates found.");
                 DialogHelper.ShowMessage("No updates found", "Updater");
                 return;
             }
-            new UpdateForm(response, _log, _updateService, _envService.HasChanges).ShowDialog();
+
+            // The strip indication outlives the window, so closing it leaves the way back.
+            ShowUpdateAvailable(update);
+            ShowUpdateForm(update);
         }
         catch (HttpRequestException ex) when (ex.InnerException is SocketException)
         {
@@ -619,6 +679,12 @@ internal partial class MainForm : Form
         {
             _log.Info("Update check failed: the repository returned 404.");
             DialogHelper.ShowInfo("The repository is unavailable.\nCheck the owners webpage.", "Updater");
+        }
+        catch (HttpRequestException ex)
+        {
+            // Any other HTTP failure (5xx, DNS, TLS, …) still deserves a plain answer.
+            _log.Error("Update check failed.", ex);
+            DialogHelper.ShowInfo("Cannot check for updates right now.", "Updater");
         }
         catch (OperationCanceledException ex)
         {
@@ -1236,35 +1302,103 @@ internal partial class MainForm : Form
         _drift.CheckAll();
         UpdateStatusStrip();
 
-        // A staged update is applied before anything else interactive happens; applying exits
-        // the process and relaunches. An elevated process never applies: it is told instead.
-        if (_updateService.IsInstalledMode && _updateService.HasPendingRestartUpdate)
+        // After an update was applied and the app relaunched, say so once: the previous run
+        // recorded the staged version before exiting, so an applied update means the running
+        // version now equals it. When they differ the apply never landed — say nothing.
+        var lastApplied = _configService.Config.LastAppliedVersion;
+        if (lastApplied is not null)
         {
-            if (AdminChecker.IsAdmin())
-                DialogHelper.ShowInfo(
-                    "A downloaded update is waiting; it will be applied on the next normal (non-administrator) launch.",
-                    "Updater");
-            else
-                _updateService.ApplyPendingUpdateAndRestart();
+            // Compared as a version, not a string: the staged version may carry a fourth
+            // component ("1.1.0.0") while the display version is 3-part ("1.1.0").
+            if (UpdateChecker.IsSameRelease(lastApplied, _mr.Version))
+                ShowTransientStatus($"Updated to v{_mr.DisplayVersion}.");
+
+            _configService.Config.LastAppliedVersion = null;
+            _configService.Save();
         }
 
-        // Passive startup notification: fire-and-forget, no dialog, the UI is never blocked.
+        // A staged update is applied before anything else interactive happens; applying exits
+        // the process and relaunches. An elevated process never applies: it is told instead.
+        // The whole block is guarded like the check below, because the Velopack manager can
+        // throw when it cannot locate the install, and that must not reach the crash dialog.
+        try
+        {
+            if (_installer.HasPendingUpdate)
+            {
+                if (!_installer.CanStage)
+                {
+                    // Non-blocking: no modal on every start, just a transient strip message.
+                    ShowTransientStatus("Update waiting — applies on the next launch without admin rights.");
+                }
+                else
+                {
+                    var stagedVersion = _installer.PendingVersion;
+
+                    // Recorded before the exit, so the relaunched app can announce the update.
+                    if (stagedVersion is not null)
+                    {
+                        _configService.Config.LastAppliedVersion = stagedVersion;
+                        _configService.Save();
+                    }
+
+                    switch (_installer.ApplyAndRestart())
+                    {
+                        case UpdateOutcome.Failed:
+                        {
+                            // The package stays staged after a failed apply, so without this way
+                            // out the same dialog would come back on every launch.
+                            var discard = DialogHelper.ShowConfirm(
+                                "The update could not be applied — the current version keeps running. See the log.\n\n" +
+                                "Discard the downloaded update so the app stops retrying it?",
+                                "Updater");
+
+                            if (discard == DialogResult.OK)
+                            {
+                                // The installer logs the outcome; this path needs the package
+                                // gone and nothing else, so every case is a no-op here.
+                                switch (_installer.DiscardPending())
+                                {
+                                    case UpdateOutcome.Succeeded:
+                                    case UpdateOutcome.NothingToDo:
+                                    case UpdateOutcome.Failed:
+                                        break;
+                                }
+                            }
+
+                            break;
+                        }
+
+                        case UpdateOutcome.NothingToDo:
+                        case UpdateOutcome.Elevated:
+                        case UpdateOutcome.Succeeded:
+                            break;
+                    }
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            _log.Error("The pending update could not be applied; starting normally.", ex);
+        }
+
+        // Startup check: fire-and-forget, so the shell stays responsive until the update window opens.
         if (_configService.Config.CheckUpdatesOnStartup)
             _ = NotifyAboutUpdateOnStartupAsync();
     }
 
     /// <summary>
-    /// Checks for an update once the window is up and, when one exists that was not already
-    /// announced, shows the clickable status-strip label and records the version so it is
-    /// not re-announced on every start. Any failure is silent here — the menu check stays
-    /// available and startup never shows a dialog.
+    /// Checks for an update once the window is up and, when one exists that the user has not
+    /// ignored, opens the update window and shows the clickable status-strip label. The window
+    /// is shown on every start while such an update exists; only "Ignore this update" silences
+    /// it, and only until a newer release appears. Any failure is silent here — the menu check
+    /// stays available and startup never shows an error.
     /// </summary>
     private async Task NotifyAboutUpdateOnStartupAsync()
     {
-        UpdateResponse? response;
+        UpdateResponse? update;
         try
         {
-            response = await _updateService.CheckForUpdatesAsync();
+            update = await _checker.CheckForUpdatesAsync();
         }
         catch (HttpRequestException)
         {
@@ -1275,17 +1409,73 @@ internal partial class MainForm : Form
         {
             return;
         }
+        catch (Exception ex)
+        {
+            // Velopack throws its own types (a not-installed layout, an unreadable feed); the
+            // task is discarded, so without this catch the failure would vanish unlogged.
+            _log.Error("Startup update check failed.", ex);
+            return;
+        }
 
-        if (response is null || !UpdateService.ShouldNotify(_configService.Config.LastNotifiedVersion, response.Tag))
+        if (update is null || !UpdateChecker.ShouldShowUpdate(_configService.Config.IgnoredUpdateTag, update.Tag))
             return;
 
-        _startupUpdate = response;
+        ShowUpdateAvailable(update);
 
-        // Written with the indicator so one version is announced once; saved on exit.
-        _configService.Config.LastNotifiedVersion = response.Tag;
+        ShowUpdateForm(update, this);
+    }
 
-        updateStatusLabel.Text = $"Update v{response.Tag} available";
+    /// <summary>
+    /// Shows that an update is known in the status strip and makes its label open the window, so
+    /// the indication does not disappear with the window that announced it.
+    /// </summary>
+    /// <param name="update">The update to announce.</param>
+    private void ShowUpdateAvailable(UpdateResponse update)
+    {
+        _startupUpdate = update;
+
+        updateStatusLabel.Text = $"Update v{update.Tag} available";
         updateStatusLabel.Visible = true;
+    }
+
+    /// <summary>
+    /// Opens the update window for <paramref name="update"/>; the ignore action in it records
+    /// the version so the startup check stays quiet until a newer one exists.
+    /// </summary>
+    /// <param name="update">The update to show.</param>
+    /// <param name="owner">The window to centre on, or null for the default.</param>
+    private void ShowUpdateForm(UpdateResponse update, IWin32Window? owner = null)
+    {
+        using var form = new UpdateForm(
+            update,
+            _log,
+            _installer,
+            _envService.HasChanges,
+            RestartForUpdate,
+            () => IgnoreUpdate(update));
+
+        if (owner is null)
+            form.ShowDialog();
+        else
+            form.ShowDialog(owner);
+    }
+
+    /// <summary>
+    /// Records that the user does not want to hear about <paramref name="response"/>'s version
+    /// again: the tag is saved immediately so the choice survives a crash, and the strip
+    /// indicator for it is hidden. Only a newer release (a different tag) is announced again.
+    /// </summary>
+    /// <param name="update">The update the user ignored.</param>
+    private void IgnoreUpdate(UpdateResponse update)
+    {
+        _configService.Config.IgnoredUpdateTag = update.Tag;
+        _configService.Save();
+
+        if (_startupUpdate?.Tag != update.Tag)
+            return;
+
+        _startupUpdate = null;
+        updateStatusLabel.Visible = false;
     }
 
     /// <summary>

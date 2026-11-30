@@ -34,6 +34,7 @@ namespace enviro
             headerTextLayout = new TableLayoutPanel();
             titleLabel = new Label();
             versionLabel = new Label();
+            modeLabel = new Label();
             descriptionLabel = new Label();
             copyrightLabel = new Label();
             separator = new Panel();
@@ -112,14 +113,16 @@ namespace enviro
             headerTextLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
             headerTextLayout.Controls.Add(titleLabel, 0, 0);
             headerTextLayout.Controls.Add(versionLabel, 0, 1);
+            headerTextLayout.Controls.Add(modeLabel, 0, 2);
             headerTextLayout.Dock = DockStyle.Fill;
             headerTextLayout.Location = new Point(62, 0);
             headerTextLayout.Margin = new Padding(0);
             headerTextLayout.Name = "headerTextLayout";
-            headerTextLayout.RowCount = 2;
+            headerTextLayout.RowCount = 3;
             headerTextLayout.RowStyles.Add(new RowStyle());
             headerTextLayout.RowStyles.Add(new RowStyle());
-            headerTextLayout.Size = new Size(358, 48);
+            headerTextLayout.RowStyles.Add(new RowStyle());
+            headerTextLayout.Size = new Size(358, 63);
             headerTextLayout.TabIndex = 1;
             //
             // titleLabel
@@ -143,6 +146,17 @@ namespace enviro
             versionLabel.Size = new Size(47, 15);
             versionLabel.TabIndex = 1;
             versionLabel.Text = "Version";
+            //
+            // modeLabel
+            //
+            modeLabel.AutoSize = true;
+            modeLabel.ForeColor = SystemColors.GrayText;
+            modeLabel.Location = new Point(0, 46);
+            modeLabel.Margin = new Padding(0);
+            modeLabel.Name = "modeLabel";
+            modeLabel.Size = new Size(32, 15);
+            modeLabel.TabIndex = 2;
+            modeLabel.Text = "Mode";
             //
             // descriptionLabel
             //
@@ -303,6 +317,7 @@ namespace enviro
         private TableLayoutPanel headerTextLayout;
         private Label titleLabel;
         private Label versionLabel;
+        private Label modeLabel;
         private Label descriptionLabel;
         private Label copyrightLabel;
         private Panel separator;

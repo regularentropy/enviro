@@ -76,9 +76,10 @@ Import/export review window:
 
 ### Windows
 
-1. Download the latest release from the [Releases](https://github.com/regularentropy/enviro/releases) page
-2. Extract the archive and run `Enviro.exe`
-3. No additional dependencies required
+Download the latest release from the [Releases](https://github.com/regularentropy/enviro/releases) page — no additional dependencies required:
+
+- **Installer (`Enviro-win-Setup.exe`)** — run it to install. Once an update has been found and downloaded (Help → Check for Updates, or Options → "Check for updates on startup"), it applies automatically on restart.
+- **Portable (zip)** — extract anywhere and run `Enviro.exe`. To update manually, download the new zip, verify it against `SHA256SUMS.txt` on the release page, and extract it over the current folder; settings live in `%APPDATA%\Enviro` and survive the replacement.
 
 For system-wide variable editing, run as administrator or allow elevation when prompted.
 

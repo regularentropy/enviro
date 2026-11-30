@@ -4,6 +4,25 @@ using System.Security.Principal;
 namespace enviro.Static;
 
 /// <summary>
+/// The elevation check as a dependency, so update staging can be exercised with a known role
+/// instead of the role of whatever process runs the tests.
+/// </summary>
+internal interface IAdminChecker
+{
+    /// <summary>True when the current process runs with administrator privileges.</summary>
+    bool IsAdmin { get; }
+}
+
+/// <summary>
+/// The process-wide <see cref="AdminChecker.IsAdmin"/> result exposed as <see cref="IAdminChecker"/>.
+/// </summary>
+internal sealed class ProcessAdminChecker : IAdminChecker
+{
+    /// <inheritdoc />
+    public bool IsAdmin => AdminChecker.IsAdmin();
+}
+
+/// <summary>
 /// Static helper class for checking administrator privileges.
 /// </summary>
 internal static class AdminChecker

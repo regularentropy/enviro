@@ -361,3 +361,8 @@ MigrationBackup/
 
 # Fody - auto-generated XML schema
 FodyWeavers.xsd
+# Local test release artifacts (built with vpk, not for commit)
+test-release/
+
+# Archived planning docs (fix plans, audits, unreleased notes) kept out of the tree
+.archive/

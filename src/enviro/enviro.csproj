@@ -13,8 +13,6 @@
 	<Version>1.1.0</Version>
 	<Copyright>© 2026 regularentropy</Copyright>
 	  
-	<SignAssembly>True</SignAssembly>
-	  
 	<ApplicationIcon>Resources\favicon.ico</ApplicationIcon>
 	<DebugType>embedded</DebugType>
   </PropertyGroup>
@@ -55,10 +53,6 @@
     <None Include="..\..\LICENSE" Link="LICENSE">
       <CopyToOutputDirectory>Always</CopyToOutputDirectory>
     </None>
-  </ItemGroup>
-
-  <ItemGroup>
-    <None Include="..\..\.github\workflows\build.yml" />
   </ItemGroup>
 
 </Project>

@@ -4,6 +4,7 @@ using enviro.Services;
 using enviro.Static;
 using Microsoft.Extensions.DependencyInjection;
 using Velopack;
+using Velopack.Locators;
 
 namespace enviro
 {
@@ -58,7 +59,8 @@ namespace enviro
             var services = new ServiceCollection();
 
             services.AddSingleton<IAppLog>(appLog);
-            services.AddSingleton(new InstallMode(DetectInstalledMode()));
+            services.AddSingleton<IAdminChecker, ProcessAdminChecker>();
+            services.AddSingleton(DetectInstalledMode(appLog));
             services.AddSingleton<IEnvService, EnvService>();
             services.AddSingleton<IUndoHistory, UndoHistory>();
 
@@ -69,7 +71,13 @@ namespace enviro
             services.AddSingleton<ICorruptedPathService, CorruptedPathService>();
             services.AddSingleton<IDriftService, DriftService>();
 
-            services.AddSingleton<IUpdateService, UpdateService>();
+            // One client for every update request; the 10 s bound is the portable path's timeout
+            // (the installed feed query is bounded by the checker itself).
+            services.AddSingleton(new HttpClient { Timeout = UpdateChecker.RequestTimeout });
+            services.AddSingleton<UpdateFeedProvider>();
+            services.AddSingleton<IReleaseMetadata, GitHubReleaseMetadata>();
+            services.AddSingleton<IUpdateChecker, UpdateChecker>();
+            services.AddSingleton<IUpdateInstaller, VelopackInstaller>();
             services.AddSingleton<IEnvAdapter, EnvAdapter>();
             services.AddSingleton<IConfigService, ConfigService>();
             services.AddSingleton<IVariableFileService, VariableFileService>();
@@ -108,19 +116,38 @@ namespace enviro
         }
 
         /// <summary>
-        /// Detects the Velopack installed layout: Update.exe sitting next to our exe. Any error
-        /// means portable mode — the app must never fail to start over the detection.
+        /// Detects the Velopack installed layout. Any error means portable mode — the app must
+        /// never fail to start over the detection — but the failure is recorded, because a wrong
+        /// layout silently changes what the update window tells the user.
         /// </summary>
-        private static bool DetectInstalledMode()
+        /// <param name="log">The startup log, already constructed before the container exists.</param>
+        private static InstallMode DetectInstalledMode(IAppLog log)
         {
             try
             {
-                return File.Exists(Path.Combine(AppContext.BaseDirectory, "Update.exe"));
+                return new InstallMode(IsInstalledLayout(AppContext.BaseDirectory, VelopackLocator.Current.UpdateExePath));
             }
-            catch
+            catch (Exception ex)
             {
-                return false;
+                log.Error("Install layout detection failed; continuing as the portable layout.", ex);
+                return new InstallMode(false);
             }
+        }
+
+        /// <summary>
+        /// True for the installed layout: Velopack's Update.exe exists, either next to our exe or
+        /// at the locator's updater path — a Setup.exe install runs from the `current` subfolder
+        /// while Update.exe sits at the install root, so the base directory alone is not enough.
+        /// A `.portable` marker next to the exe always wins: that zip is portable even when an
+        /// Update.exe happens to sit beside it.
+        /// </summary>
+        internal static bool IsInstalledLayout(string baseDirectory, string? updateExePath)
+        {
+            if (File.Exists(Path.Combine(baseDirectory, ".portable")))
+                return false;
+
+            return File.Exists(Path.Combine(baseDirectory, "Update.exe"))
+                || (updateExePath is { Length: > 0 } && File.Exists(updateExePath));
         }
 
         /// <summary>

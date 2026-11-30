@@ -143,20 +143,33 @@ internal class ConfigModel : ObservableObject
     }
 
     /// <summary>
-    /// Whether the startup notification checks for updates automatically; default on, so an
-    /// older config file without the key reads as true and keeps notifying.
+    /// Whether the app checks for updates automatically on startup; default off, so an older
+    /// config file without the key reads as false and the app stays offline until the user
+    /// checks manually via Help → Check for updates.
     /// </summary>
     public bool CheckUpdatesOnStartup
     {
         get;
         set => SetProperty(ref field, value);
-    } = true;
+    } = false;
 
     /// <summary>
-    /// The newest release the startup notification has already shown; null when none was shown
-    /// yet. Written together with showing the indicator, so one version is announced once.
+    /// The release tag the user ignored (UpdateForm's "Ignore"); null when nothing is ignored.
+    /// The startup check stays quiet while it matches the latest tag, and a newer release has a
+    /// different tag, so that one is shown again. Nothing else clears it.
     /// </summary>
-    public string? LastNotifiedVersion
+    public string? IgnoredUpdateTag
+    {
+        get;
+        set => SetProperty(ref field, value);
+    }
+
+    /// <summary>
+    /// The version of the staged update that was handed to Update.exe; written before the
+    /// process exits so the relaunched app can say "Updated to v…". Cleared on the next start
+    /// after the check. Null when no update was applied.
+    /// </summary>
+    public string? LastAppliedVersion
     {
         get;
         set => SetProperty(ref field, value);

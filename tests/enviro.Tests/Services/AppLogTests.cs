@@ -7,8 +7,8 @@ namespace enviro.Tests.Services;
 /// <see cref="AppLog"/> against a temp dir: the real log under %APPDATA% must never be touched
 /// by tests, so the file path is injected. Redirecting APPDATA (Windows) / XDG_CONFIG_HOME
 /// (Linux) does not work for that — Windows resolves <see cref="Environment.SpecialFolder.ApplicationData"/>
-/// from the registry, not from the environment. Covers the G3 contract: one entry is always
-/// one physical line (control characters escaped), and rotation caps the file size.
+/// from the registry, not from the environment. Covers the G3 contract: logged text can never
+/// forge an additional entry line (control characters escaped), and rotation caps the file size.
 /// </summary>
 public class AppLogTests : IDisposable
 {
@@ -54,10 +54,15 @@ public class AppLogTests : IDisposable
     {
         _log.Error("write failed", new InvalidOperationException("path\r\nFORGED"));
 
-        var body = File.ReadAllText(_file).TrimEnd('\r', '\n');
-        Assert.DoesNotContain("\r", body);
-        Assert.Contains("write failed", body);
+        // The exception block is multi-line on purpose (type, then the stack trace on its own
+        // lines), so the structural terminator is a real newline — Environment.NewLine, i.e.
+        // \r\n on Windows. What must never survive is a newline that came from the logged
+        // text: that is what lets it forge an additional entry line.
+        var lines = File.ReadAllText(_file).Split('\n').Select(l => l.TrimEnd('\r')).ToArray();
+        var body = string.Join('\n', lines);
+        Assert.Contains("[ERROR] write failed", body);
         Assert.Contains("path\\u000d\\u000aFORGED", body);
+        Assert.DoesNotContain("FORGED", lines);
     }
 
     [Fact]

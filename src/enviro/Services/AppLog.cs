@@ -50,9 +50,11 @@ internal interface IAppLog
 /// <remarks>
 /// It is written from crash handlers, so a logging failure is swallowed: the log must never
 /// produce a second failure on a path that is already reporting one. Every entry is redacted
-/// on the way in by <see cref="LogRedactor"/>: control characters are escaped (one entry always
-/// stays one physical line), paths become placeholders, secrets in key=value pairs, URL query
-/// strings and long tokens are masked, and exceptions are rendered without input-file fragments.
+/// on the way in by <see cref="LogRedactor"/>: control characters are escaped (newlines that
+/// came from logged text can never forge another entry line — only an exception block's own
+/// separators start new lines), paths become placeholders, secrets in key=value pairs, URL
+/// query strings and long tokens are masked, and exceptions are rendered without input-file
+/// fragments.
 /// </remarks>
 internal sealed class AppLog : IAppLog
 {

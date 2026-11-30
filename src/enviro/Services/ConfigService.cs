@@ -102,24 +102,21 @@ internal class ConfigService : IConfigService
     /// </summary>
     public void Save()
     {
-        try
-        {
-            // The folder need not exist yet, and the log must not be what creates it.
-            Directory.CreateDirectory(Path.GetDirectoryName(ConfigPath)!);
+        // The folder need not exist yet, and the log must not be what creates it.
+        var error = AtomicFile.WriteTextLogged(
+            _log, ConfigPath, JsonSerializer.Serialize(Config, JsonOptions),
+            "save settings to", createDirectory: true);
 
-            AtomicFile.WriteText(ConfigPath, JsonSerializer.Serialize(Config, JsonOptions));
-
-            // The file now matches the model, so the exit hook must not rewrite it needlessly.
-            IsDirty = false;
-        }
-        catch (Exception ex) when (AtomicFile.IsRecoverableIo(ex))
+        if (error is not null)
         {
             // Settings are not worth crashing the app on exit; the previous file stays intact.
-            _log.Error($"Could not save settings to {ConfigPath}.", ex);
-
             // One non-modal notice, so a failed save is not silent; the surface decides how to show it.
             SaveFailed?.Invoke(this, "Settings could not be saved; changes apply to this session only.");
+            return;
         }
+
+        // The file now matches the model, so the exit hook must not rewrite it needlessly.
+        IsDirty = false;
     }
 
     /// <summary>

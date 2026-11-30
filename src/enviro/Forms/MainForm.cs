@@ -175,6 +175,40 @@ internal partial class MainForm : Form
         optionsToolStripMenuItem.DropDownItems.Add(CreateUpdateCheckToggle());
     }
 
+    /// <summary>    /// Builds one checkable menu item bound to a persisted config flag: toggling writes the
+    /// flag and saves immediately, so the choice survives even a crash.
+    /// </summary>
+    /// <param name="label">The item's text.</param>
+    /// <param name="tooltip">The item's tooltip.</param>
+    /// <param name="get">Reads the flag from the config model.</param>
+    /// <param name="set">Writes the flag onto the config model.</param>
+    /// <param name="afterSave">Optional extra action for the new value, run after the save.</param>
+    /// <returns>The checkable item.</returns>
+    private ToolStripMenuItem CreateConfigToggle(
+        string label,
+        string tooltip,
+        Func<ConfigModel, bool> get,
+        Action<ConfigModel, bool> set,
+        Action<bool>? afterSave = null)
+    {
+        var item = new ToolStripMenuItem(label)
+        {
+            CheckOnClick = true,
+            Checked = get(_configService.Config),
+            ToolTipText = tooltip,
+        };
+        item.CheckedChanged += (_, _) =>
+        {
+            set(_configService.Config, item.Checked);
+
+            // Persist immediately like the other options, so the choice survives even a crash.
+            _configService.Save();
+
+            afterSave?.Invoke(item.Checked);
+        };
+        return item;
+    }
+
     /// <summary>
     /// Builds the Options → Logging menu from the persisted toggles. Errors and audit entries
     /// are independent: a user can keep crash reports while dropping the audit trail.
@@ -184,34 +218,14 @@ internal partial class MainForm : Form
     {
         var menu = new ToolStripMenuItem("Logging");
 
-        var errors = new ToolStripMenuItem("Errors and crashes")
-        {
-            CheckOnClick = true,
-            Checked = _configService.Config.LogErrors,
-            ToolTipText = "Writes failures and unhandled exceptions to the log file.",
-        };
-        errors.CheckedChanged += (_, _) =>
-        {
-            _configService.Config.LogErrors = errors.Checked;
-
-            // Persist immediately like the other options, so the choice survives even a crash.
-            _configService.Save();
-        };
-
-        var audit = new ToolStripMenuItem("Audit entries")
-        {
-            CheckOnClick = true,
-            Checked = _configService.Config.LogAudit,
-            ToolTipText = "Also logs noteworthy events: drift, apply runs, import/export, refresh, start.",
-        };
-        audit.CheckedChanged += (_, _) =>
-        {
-            _configService.Config.LogAudit = audit.Checked;
-            _configService.Save();
-        };
-
-        menu.DropDownItems.Add(errors);
-        menu.DropDownItems.Add(audit);
+        menu.DropDownItems.Add(CreateConfigToggle(
+            "Errors and crashes",
+            "Writes failures and unhandled exceptions to the log file.",
+            c => c.LogErrors, (c, v) => c.LogErrors = v));
+        menu.DropDownItems.Add(CreateConfigToggle(
+            "Audit entries",
+            "Also logs noteworthy events: drift, apply runs, import/export, refresh, start.",
+            c => c.LogAudit, (c, v) => c.LogAudit = v));
         return menu;
     }
 
@@ -221,23 +235,11 @@ internal partial class MainForm : Form
     /// updates are checked only manually via Help → Check for updates.
     /// </summary>
     /// <returns>The checkable menu item bound to the persisted setting.</returns>
-    private ToolStripMenuItem CreateUpdateCheckToggle()
-    {
-        var item = new ToolStripMenuItem("Check for updates on startup")
-        {
-            CheckOnClick = true,
-            Checked = _configService.Config.CheckUpdatesOnStartup,
-            ToolTipText = "Checks for updates automatically when the app starts.",
-        };
-        item.CheckedChanged += (_, _) =>
-        {
-            _configService.Config.CheckUpdatesOnStartup = item.Checked;
-
-            // Persist immediately like the other options, so the choice survives even a crash.
-            _configService.Save();
-        };
-        return item;
-    }
+    private ToolStripMenuItem CreateUpdateCheckToggle() =>
+        CreateConfigToggle(
+            "Check for updates on startup",
+            "Checks for updates automatically when the app starts.",
+            c => c.CheckUpdatesOnStartup, (c, v) => c.CheckUpdatesOnStartup = v);
 
     /// <summary>
     /// Builds the Options → Theme radio menu from the persisted preference.
@@ -270,18 +272,12 @@ internal partial class MainForm : Form
     /// enablement predicate, so it stays out of the command table.
     /// </remarks>
     /// <returns>The checkable item, with its toggle handler attached.</returns>
-    private ToolStripMenuItem CreateCorruptedValidationMenu()
-    {
-        var item = new ToolStripMenuItem("Check for corrupted variables")
-        {
-            CheckOnClick = true,
-            CheckState = _configService.Config.EnableCorruptedValidation ? CheckState.Checked : CheckState.Unchecked,
-            ToolTipText = "Checks whether a variable points to a path or file that doesn't exist."
-        };
-
-        item.CheckedChanged += CorruptedVarsButtonClicked;
-        return item;
-    }
+    private ToolStripMenuItem CreateCorruptedValidationMenu() =>
+        CreateConfigToggle(
+            "Check for corrupted variables",
+            "Checks whether a variable points to a path or file that doesn't exist.",
+            c => c.EnableCorruptedValidation, (c, v) => c.EnableCorruptedValidation = v,
+            afterSave: OnCorruptedValidationToggled);
 
     /// <summary>
     /// Stores a new theme choice and says when it applies; nothing is recoloured live, because the
@@ -334,19 +330,11 @@ internal partial class MainForm : Form
         return item;
     }
 
-    private void CorruptedVarsButtonClicked(object? sender, EventArgs e)
+    private void OnCorruptedValidationToggled(bool enabled)
     {
-        if (sender is not ToolStripMenuItem item)
-            return;
-
-        _configService.Config.EnableCorruptedValidation = item.Checked;
-
-        // Persist immediately so the choice survives even a crash; the exit hook stays as-is.
-        _configService.Save();
-
         // Enabling reviews both scopes shortly after; disabling cancels the pending work and
         // clears every mark.
-        if (item.Checked)
+        if (enabled)
             _corruption.RequestScanAll();
         else
             _corruption.ClearOverlay();
@@ -777,15 +765,9 @@ internal partial class MainForm : Form
     /// <param name="what">The property's name for the status message.</param>
     private void CopySelection(Func<IReadOnlyList<EnvModel>, string> format, string what)
     {
-        if (GetActiveGrid() is not { } grid)
+        if (GetActiveGrid() is not { } grid
+            || ClipboardHelper.CopySelection(grid, format) is not { } models)
             return;
-
-        var models = ControlHelper.GetSelectedModels(grid);
-
-        if (models.Count == 0)
-            return;
-
-        ClipboardHelper.CopyText(format(models));
 
         ShowTransientStatus(models.Count == 1
             ? $"Copied {what} of \"{models[0].Name}\"."

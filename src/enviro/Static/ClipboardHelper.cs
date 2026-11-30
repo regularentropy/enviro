@@ -24,6 +24,24 @@ internal static class ClipboardHelper
     }
 
     /// <summary>
+    /// Copies the grid's selected rows to the clipboard in the given format — the one copy path
+    /// behind the context menu's copy items and the Ctrl+C / Ctrl+Shift+C commands.
+    /// </summary>
+    /// <param name="grid">The grid whose selection to copy.</param>
+    /// <param name="format">Formats the selected rows (see the Format… methods).</param>
+    /// <returns>The copied rows in row order, or null when nothing is selected.</returns>
+    public static IReadOnlyList<EnvModel>? CopySelection(DataGridView grid, Func<IReadOnlyList<EnvModel>, string> format)
+    {
+        var models = ControlHelper.GetSelectedModels(grid);
+
+        if (models.Count == 0)
+            return null;
+
+        CopyText(format(models));
+        return models;
+    }
+
+    /// <summary>
     /// Formats rows as NAME=value lines, one per row, for pasting into scripts or files.
     /// </summary>
     /// <param name="models">The rows to format, in the order they should appear.</param>

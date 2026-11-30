@@ -6,8 +6,8 @@ namespace enviro.Static;
 
 /// <summary>
 /// The shared file-IO plumbing of the config and variable-file services: atomic text writes,
-/// the one recoverable-IO predicate, the variable-file read cap and the variable-file error
-/// envelope, so no service carries its own copy of them.
+/// the capped read, the one recoverable-IO predicate, the variable-file read cap and the
+/// variable-file error envelope, so no service carries its own copy of them.
 /// </summary>
 internal static class AtomicFile
 {
@@ -31,6 +31,63 @@ internal static class AtomicFile
         var tempPath = path + ".tmp";
         File.WriteAllText(tempPath, text, encoding ?? new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
         File.Move(tempPath, path, overwrite: true);
+    }
+
+    /// <summary>
+    /// Reads one file whole, refusing anything over <see cref="MaxFileBytes"/>: the length check
+    /// reads metadata, so it is free, and a crafted multi-gigabyte document is refused there
+    /// instead of being read until the heap runs out. Recoverable IO failures become a message.
+    /// </summary>
+    /// <param name="log">Where read failures are recorded.</param>
+    /// <param name="path">The file to read.</param>
+    /// <returns>The file's bytes, or null and the user-facing message.</returns>
+    public static (byte[]? Bytes, string? Error) ReadCappedBytes(IAppLog log, string path)
+    {
+        try
+        {
+            using var stream = File.OpenRead(path);
+
+            if (stream.Length > MaxFileBytes)
+                return (null, Fail(log, path, $"The file is larger than {MaxFileBytes / (1024 * 1024)} MB and was not read."));
+
+            var bytes = new byte[stream.Length];
+            stream.ReadExactly(bytes);
+            return (bytes, null);
+        }
+        catch (Exception ex) when (IsRecoverableIo(ex))
+        {
+            log.Error($"Could not read variables from {path}.", ex);
+            return (null, DescribeFailure(path, ex.Message));
+        }
+    }
+
+    /// <summary>
+    /// Atomic <see cref="WriteText"/> with the one recoverable-IO envelope shared by the callers:
+    /// a failure is logged and comes back as the user-facing message instead of an exception.
+    /// </summary>
+    /// <param name="log">Where write failures are recorded.</param>
+    /// <param name="path">The file to write.</param>
+    /// <param name="text">The text to write.</param>
+    /// <param name="logPhrase">The verb phrase for the log entry, e.g. "write variables to".</param>
+    /// <param name="encoding">The encoding to write with; null writes UTF-8 without a BOM.</param>
+    /// <param name="createDirectory">Whether the file's folder is created when missing first.</param>
+    /// <returns>Null on success, otherwise the user-facing message.</returns>
+    public static string? WriteTextLogged(
+        IAppLog log, string path, string text, string logPhrase, Encoding? encoding = null, bool createDirectory = false)
+    {
+        try
+        {
+            if (createDirectory)
+                Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+
+            WriteText(path, text, encoding);
+            return null;
+        }
+        catch (Exception ex) when (IsRecoverableIo(ex))
+        {
+            log.Error($"Could not {logPhrase} {path}.", ex);
+            return DescribeFailure(path, ex.Message);
+        }
     }
 
     /// <summary>

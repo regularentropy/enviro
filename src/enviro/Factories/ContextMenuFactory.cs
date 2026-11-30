@@ -96,9 +96,9 @@ internal sealed class ContextMenuFactory : IContextMenuFactory
         // Copy items: name and value copy one property per line; "Copy variables" copies the
         // whole selection as NAME=value lines, the same text Ctrl+C puts on the clipboard for
         // a multi-selection.
-        cms.Items.Add("Copy name", null, (_, _) => CopyToClipboard(grid, ClipboardHelper.FormatNameLines));
-        cms.Items.Add("Copy value", null, (_, _) => CopyToClipboard(grid, ClipboardHelper.FormatValueLines));
-        cms.Items.Add("Copy variables (name=value)", null, (_, _) => CopyToClipboard(grid, ClipboardHelper.FormatNameValueLines));
+        cms.Items.Add("Copy name", null, (_, _) => ClipboardHelper.CopySelection(grid, ClipboardHelper.FormatNameLines));
+        cms.Items.Add("Copy value", null, (_, _) => ClipboardHelper.CopySelection(grid, ClipboardHelper.FormatValueLines));
+        cms.Items.Add("Copy variables (name=value)", null, (_, _) => ClipboardHelper.CopySelection(grid, ClipboardHelper.FormatNameValueLines));
 
         // The remaining items act on the current row only, so like Edit/Restore/Reset they
         // hide in a multi-selection; the bulk equivalents live in the View menu.
@@ -167,18 +167,5 @@ internal sealed class ContextMenuFactory : IContextMenuFactory
             if (!RegeditHelper.OpenInRegedit(scope))
                 DialogHelper.ShowError($"Could not open the registry key {RegeditHelper.KeyPath(scope)} in Registry Editor.", "Registry Editor");
         });
-    }
-
-    /// <summary>
-    /// Copies the formatted selection to the clipboard.
-    /// </summary>
-    /// <param name="g">The DataGridView whose selection to copy.</param>
-    /// <param name="format">Formats the selected rows (see <see cref="ClipboardHelper"/>).</param>
-    private void CopyToClipboard(DataGridView g, Func<IReadOnlyList<EnvModel>, string> format)
-    {
-        var models = ControlHelper.GetSelectedModels(g);
-
-        if (models.Count > 0)
-            ClipboardHelper.CopyText(format(models));
     }
 }

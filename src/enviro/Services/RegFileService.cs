@@ -44,34 +44,14 @@ internal sealed class RegFileService(IAppLog log, IVariableFileService variableF
     /// <inheritdoc />
     public (VariableFile? File, string? Error) Read(string path)
     {
-        string text;
+        // Bound the read before decoding: a hostile file must not be read until the process
+        // runs out of memory, so an oversized one is refused with the usual message.
+        var (bytes, error) = AtomicFile.ReadCappedBytes(log, path);
 
-        try
-        {
-            using var stream = File.OpenRead(path);
+        if (bytes is null)
+            return (null, error);
 
-            // Bound the read before decoding: a hostile file must not be read until the process
-            // runs out of memory, so an oversized one is refused with the usual message.
-            if (stream.Length > AtomicFile.MaxFileBytes)
-                return (null, AtomicFile.Fail(log, path, $"The file is larger than {AtomicFile.MaxFileBytes / (1024 * 1024)} MB and was not read."));
-
-            var bytes = new byte[stream.Length];
-            for (var offset = 0; offset < bytes.Length;)
-            {
-                var read = stream.Read(bytes, offset, bytes.Length - offset);
-                if (read == 0)
-                    break;
-
-                offset += read;
-            }
-
-            text = DetectEncoding(bytes).GetString(bytes);
-        }
-        catch (Exception ex) when (AtomicFile.IsRecoverableIo(ex))
-        {
-            log.Error($"Could not read variables from {path}.", ex);
-            return (null, AtomicFile.DescribeFailure(path, ex.Message));
-        }
+        var text = DetectEncoding(bytes).GetString(bytes);
 
         var lines = text.Replace("\r\n", "\n").Split('\n');
         var headerIndex = Array.FindIndex(lines, line => line.TrimStart(' ', '\uFEFF', '\t').Trim().Length > 0);
@@ -88,19 +68,8 @@ internal sealed class RegFileService(IAppLog log, IVariableFileService variableF
     }
 
     /// <inheritdoc />
-    public string? Save(string path, VariableFile file)
-    {
-        try
-        {
-            AtomicFile.WriteText(path, Render(file), Encoding.Unicode);
-            return null;
-        }
-        catch (Exception ex) when (AtomicFile.IsRecoverableIo(ex))
-        {
-            log.Error($"Could not write variables to {path}.", ex);
-            return AtomicFile.DescribeFailure(path, ex.Message);
-        }
-    }
+    public string? Save(string path, VariableFile file) =>
+        AtomicFile.WriteTextLogged(log, path, Render(file), "write variables to", Encoding.Unicode);
 
     /// <summary>
     /// Builds the export text: the version header, then one section per non-empty scope with its

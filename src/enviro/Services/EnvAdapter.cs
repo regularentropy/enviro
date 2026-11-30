@@ -52,23 +52,25 @@ internal sealed class EnvAdapter(IEnvService _es, IAppLog _log) : IEnvAdapter
     /// <returns>The rows written per scope, and the row that stopped the run if one threw.</returns>
     public Task<ApplyResult> ApplyAsync()
     {
-        var (userApplied, userFailed, userError) = ApplyAndClean(_es.User);
-
-        if (userFailed is not null)
-            return Task.FromResult(new ApplyResult(userApplied, 0, EnvironmentalVariableType.User, userFailed, userError));
-
+        var userApplied = 0;
         var machineApplied = 0;
 
-        if (AdminChecker.CanMutate(_es.Machine.Type))
+        // Scopes are in fixed order (User, then Machine); a scope this session must not mutate
+        // (machine without elevation) is skipped, leaving its rows pending.
+        foreach (var scope in _es.Scopes)
         {
-            var machine = ApplyAndClean(_es.Machine);
-            machineApplied = machine.Applied;
+            if (!AdminChecker.CanMutate(scope.Type))
+                continue;
 
-            if (machine.Failed is not null)
-            {
-                return Task.FromResult(
-                    new ApplyResult(userApplied, machineApplied, EnvironmentalVariableType.Machine, machine.Failed, machine.Error));
-            }
+            var (applied, failed, error) = ApplyAndClean(scope);
+
+            if (scope.Type == EnvironmentalVariableType.User)
+                userApplied = applied;
+            else
+                machineApplied = applied;
+
+            if (failed is not null)
+                return Task.FromResult(new ApplyResult(userApplied, machineApplied, scope.Type, failed, error));
         }
 
         return Task.FromResult(new ApplyResult(userApplied, machineApplied, null, null, null));

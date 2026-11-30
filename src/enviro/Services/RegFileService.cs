@@ -22,8 +22,6 @@ internal interface IRegFileService : IVariableFileService;
 internal sealed class RegFileService(IAppLog log, IVariableFileService variableFiles) : IRegFileService
 {
     private const string Header = "Windows Registry Editor Version 5.00";
-    internal const string UserSection = @"HKEY_CURRENT_USER\Environment";
-    internal const string MachineSection = @"HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\Session Manager\Environment";
 
     /// <summary>
     /// One value assignment: a quoted, escaped name, an equals sign and the encoded value.
@@ -81,8 +79,8 @@ internal sealed class RegFileService(IAppLog log, IVariableFileService variableF
     {
         var builder = new StringBuilder();
         builder.Append(Header).Append("\r\n\r\n");
-        AppendSection(builder, UserSection, file.User);
-        AppendSection(builder, MachineSection, file.Machine);
+        AppendSection(builder, EnvTypeConverter.ToRegistryKeyPath(EnvironmentalVariableType.User), file.User);
+        AppendSection(builder, EnvTypeConverter.ToRegistryKeyPath(EnvironmentalVariableType.Machine), file.Machine);
         return builder.ToString();
     }
 
@@ -168,6 +166,8 @@ internal sealed class RegFileService(IAppLog log, IVariableFileService variableF
     {
         var user = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         var machine = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var userSection = EnvTypeConverter.ToRegistryKeyPath(EnvironmentalVariableType.User);
+        var machineSection = EnvTypeConverter.ToRegistryKeyPath(EnvironmentalVariableType.Machine);
         EnvironmentalVariableType? scope = null;
 
         var lineNumber = 0;
@@ -182,8 +182,8 @@ internal sealed class RegFileService(IAppLog log, IVariableFileService variableF
             if (line.StartsWith('[') && line.EndsWith(']'))
             {
                 var key = Section(line);
-                scope = string.Equals(key, UserSection, StringComparison.OrdinalIgnoreCase) ? EnvironmentalVariableType.User
-                    : string.Equals(key, MachineSection, StringComparison.OrdinalIgnoreCase) ? EnvironmentalVariableType.Machine
+                scope = string.Equals(key, userSection, StringComparison.OrdinalIgnoreCase) ? EnvironmentalVariableType.User
+                    : string.Equals(key, machineSection, StringComparison.OrdinalIgnoreCase) ? EnvironmentalVariableType.Machine
                     : null;
                 continue;
             }

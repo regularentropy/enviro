@@ -1,6 +1,5 @@
 using System.Diagnostics;
 using enviro.Models;
-using enviro.Services;
 using Microsoft.Win32;
 
 namespace enviro.Static;
@@ -13,15 +12,11 @@ namespace enviro.Static;
 internal static class RegeditHelper
 {
     /// <summary>
-    /// The registry key path (regedit export notation) the grid's scope lives under.
-    /// Pure string mapping so it stays unit-testable off Windows.
+    /// The registry key path (regedit export notation) the grid's scope lives under. Pure string
+    /// mapping (via <see cref="EnvTypeConverter"/>) so it stays unit-testable off Windows.
     /// </summary>
-    public static string KeyPath(EnvironmentalVariableType type) => type switch
-    {
-        EnvironmentalVariableType.User => RegFileService.UserSection,
-        EnvironmentalVariableType.Machine => RegFileService.MachineSection,
-        _ => string.Empty,
-    };
+    public static string KeyPath(EnvironmentalVariableType type) =>
+        Enum.IsDefined(type) ? EnvTypeConverter.ToRegistryKeyPath(type) : string.Empty;
 
     /// <summary>
     /// Opens regedit focused on the scope key. Launching an external editor is best effort;

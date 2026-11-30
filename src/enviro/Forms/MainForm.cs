@@ -56,6 +56,9 @@ internal partial class MainForm : Form
     // The View → "Show drifted only" item, kept so the drifted status label can toggle it.
     private ToolStripMenuItem? _driftOnlyItem;
 
+    // The update the startup notification found; the status-strip label opens it on click.
+    private UpdateResponse? _startupUpdate;
+
     public MainForm(IEnvService es, IActionFactory<EnvModel> af, IUpdateService us, ITabFactory tf, IEnvGridFactory gf, Func<AboutForm> aboutForm, IConfigService cs, IAppLog log, ICorruptedPathService corruption, ApplyCoordinator applyCoordinator, IVariableFileService variableFiles, IUndoHistory undoHistory, IRegFileService regFiles, IDriftService drift)
     {
         InitializeComponent();
@@ -144,7 +147,7 @@ internal partial class MainForm : Form
         RestorePersistedView();
 
         // The status strip is clickable where it names an action: the pending count applies,
-        // the drifted count toggles the drifted-only view.
+        // the drifted count toggles the drifted-only view, the update label opens the updater.
         pendingStatusLabel.Click += (_, _) =>
         {
             if (_envService.HasChanges())
@@ -154,6 +157,13 @@ internal partial class MainForm : Form
         {
             if (_driftOnlyItem is { } item)
                 item.Checked = !item.Checked;
+        };
+        updateStatusLabel.ForeColor = ThemePalette.LinkText;
+        updateStatusLabel.ToolTipText = "Click to open the updater.";
+        updateStatusLabel.Click += (_, _) =>
+        {
+            if (_startupUpdate is { } response)
+                new UpdateForm(response, _log, _updateService, _envService.HasChanges).ShowDialog(this);
         };
 
         optionsToolStripMenuItem.DropDownItems.Add(CreateThemeMenu());
@@ -598,7 +608,7 @@ internal partial class MainForm : Form
                 DialogHelper.ShowMessage("No updates found", "Updater");
                 return;
             }
-            new UpdateForm(response, _log).ShowDialog();
+            new UpdateForm(response, _log, _updateService, _envService.HasChanges).ShowDialog();
         }
         catch (HttpRequestException ex) when (ex.InnerException is SocketException)
         {
@@ -1225,6 +1235,57 @@ internal partial class MainForm : Form
         // First drift check once the window is up, so the label shows a real count.
         _drift.CheckAll();
         UpdateStatusStrip();
+
+        // A staged update is applied before anything else interactive happens; applying exits
+        // the process and relaunches. An elevated process never applies: it is told instead.
+        if (_updateService.IsInstalledMode && _updateService.HasPendingRestartUpdate)
+        {
+            if (AdminChecker.IsAdmin())
+                DialogHelper.ShowInfo(
+                    "A downloaded update is waiting; it will be applied on the next normal (non-administrator) launch.",
+                    "Updater");
+            else
+                _updateService.ApplyPendingUpdateAndRestart();
+        }
+
+        // Passive startup notification: fire-and-forget, no dialog, the UI is never blocked.
+        if (_configService.Config.CheckUpdatesOnStartup)
+            _ = NotifyAboutUpdateOnStartupAsync();
+    }
+
+    /// <summary>
+    /// Checks for an update once the window is up and, when one exists that was not already
+    /// announced, shows the clickable status-strip label and records the version so it is
+    /// not re-announced on every start. Any failure is silent here — the menu check stays
+    /// available and startup never shows a dialog.
+    /// </summary>
+    private async Task NotifyAboutUpdateOnStartupAsync()
+    {
+        UpdateResponse? response;
+        try
+        {
+            response = await _updateService.CheckForUpdatesAsync();
+        }
+        catch (HttpRequestException)
+        {
+            _log.Info("Startup update check failed; the Help → check for updates menu stays available.");
+            return;
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+
+        if (response is null || !UpdateService.ShouldNotify(_configService.Config.LastNotifiedVersion, response.Tag))
+            return;
+
+        _startupUpdate = response;
+
+        // Written with the indicator so one version is announced once; saved on exit.
+        _configService.Config.LastNotifiedVersion = response.Tag;
+
+        updateStatusLabel.Text = $"Update v{response.Tag} available";
+        updateStatusLabel.Visible = true;
     }
 
     /// <summary>

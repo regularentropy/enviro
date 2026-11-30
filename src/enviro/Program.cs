@@ -12,6 +12,9 @@ namespace enviro
         [STAThread]
         public static void Main()
         {
+            // Loader hardening first: nothing may load a library before the search order is restricted.
+            SafeDllLoading.Apply();
+
             Application.SetHighDpiMode(HighDpiMode.SystemAware);
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
@@ -49,6 +52,7 @@ namespace enviro
             var services = new ServiceCollection();
 
             services.AddSingleton<IAppLog>(appLog);
+            services.AddSingleton(new InstallMode(DetectInstalledMode()));
             services.AddSingleton<IEnvService, EnvService>();
             services.AddSingleton<IUndoHistory, UndoHistory>();
 
@@ -95,6 +99,22 @@ namespace enviro
             };
 
             Application.Run(mainForm);
+        }
+
+        /// <summary>
+        /// Detects the Velopack installed layout: Update.exe sitting next to our exe. Any error
+        /// means portable mode — the app must never fail to start over the detection.
+        /// </summary>
+        private static bool DetectInstalledMode()
+        {
+            try
+            {
+                return File.Exists(Path.Combine(AppContext.BaseDirectory, "Update.exe"));
+            }
+            catch
+            {
+                return false;
+            }
         }
 
         /// <summary>

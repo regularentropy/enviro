@@ -8,12 +8,31 @@ internal partial class UpdateForm : Form
 {
     private readonly UpdateResponse _updateResponse;
     private readonly IAppLog _log;
+    private readonly IUpdateService _updateService;
 
-    public UpdateForm(UpdateResponse ur, IAppLog log)
+    // True while the shell holds staged-but-unapplied variable changes, so a restart can warn.
+    private readonly Func<bool> _hasPendingChanges;
+
+    public UpdateForm(UpdateResponse ur, IAppLog log, IUpdateService updateService, Func<bool> hasPendingChanges)
     {
         _updateResponse = ur;
         _log = log;
+        _updateService = updateService;
+        _hasPendingChanges = hasPendingChanges;
         InitializeComponent();
+
+        // The install action exists only where an update can actually be staged: the Velopack
+        // installed layout in a non-elevated process. Portable stays link-only, and an elevated
+        // process is told the update applies on a normal launch instead.
+        if (_updateService.CanStageUpdates)
+        {
+            updateButton.Visible = true;
+        }
+        else if (_updateService.IsInstalledMode)
+        {
+            updateStatusLabel.Text = "This update will be applied when Enviro next runs without administrator rights.";
+            updateStatusLabel.Visible = true;
+        }
 
         // The release URL arrives from the GitHub response, so only a plain http(s) address may reach
         // the shell; anything else leaves the action unavailable instead of a dead click or a crash.
@@ -53,6 +72,59 @@ internal partial class UpdateForm : Form
     private void openReleaseButton_Click(object sender, EventArgs e)
     {
         ShellOpen.OpenUrl(_updateResponse.LastReleaseURL, _log, "Updater");
+    }
+
+    private async void updateButton_Click(object sender, EventArgs e)
+    {
+        updateButton.Enabled = false;
+        downloadProgressBar.Visible = true;
+        updateStatusLabel.Text = "Downloading…";
+        updateStatusLabel.Visible = true;
+
+        try
+        {
+            var progress = new Progress<double>(p =>
+                downloadProgressBar.Value = Math.Clamp((int)(p * 100), 0, 100));
+
+            var staged = await _updateService.DownloadUpdateAsync(progress);
+
+            if (staged)
+            {
+                downloadProgressBar.Value = 100;
+                updateStatusLabel.Text = $"v{_updateResponse.Tag} is downloaded and will be applied on the next restart.";
+                updateButton.Visible = false;
+                restartButton.Visible = true;
+            }
+            else
+            {
+                updateStatusLabel.Text = "Nothing new to download.";
+                updateButton.Enabled = true;
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // Any download/apply failure goes to the log and falls back to the release link.
+            _log.Error("Update download failed; the release page remains available.", ex);
+            downloadProgressBar.Visible = false;
+            updateStatusLabel.Text = "Download failed — use the release page instead.";
+            updateButton.Enabled = true;
+        }
+    }
+
+    private void restartButton_Click(object sender, EventArgs e)
+    {
+        // Staged-but-unapplied variable changes live only in this process; say so before restarting.
+        if (_hasPendingChanges() &&
+            DialogHelper.ShowConfirm(
+                "There are staged variable changes that are not applied yet. Restarting now applies the update and discards them.\n\nContinue?",
+                "Restart now") != DialogResult.OK)
+        {
+            return;
+        }
+
+        // Update.exe waits for this process to exit, then applies the staged package and relaunches.
+        _updateService.WaitExitThenApplyAndRestart();
+        Application.Exit();
     }
 
     private void releaseNotesTextBox_LinkClicked(object sender, LinkClickedEventArgs e)

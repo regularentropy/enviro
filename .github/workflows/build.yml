@@ -1,6 +1,9 @@
 name: Build Self Contained
 on:
   workflow_dispatch:
+permissions:
+  # gh release create needs contents:write; the default token is read-only for releases.
+  contents: write
 jobs:
   build:
     runs-on: windows-latest
@@ -19,8 +22,88 @@ jobs:
         run: dotnet test --solution enviro.slnx --configuration Release --no-build
       - name: Publish
         run: dotnet publish src/enviro/enviro.csproj --configuration Release --output ./publish/win-x64 --runtime win-x64 --self-contained true /p:PublishSingleFile=true /p:DebugType=none
-      - name: Upload artifact
+      - name: Read package version
+        id: version
+        shell: pwsh
+        run: |
+          $v = dotnet msbuild src/enviro/enviro.csproj -getProperty:Version
+          echo "VERSION=$v" >> $env:GITHUB_OUTPUT
+      # Authenticode (requires the certificate as secrets). Until the certificate exists the
+      # SHA256 hashes below are published in the release notes instead, so a downloaded package
+      # is always verifiable; Velopack additionally verifies every package against the SHA in
+      # RELEASES over HTTPS, and nothing downloaded is ever executed.
+      - name: Authenticode sign binaries
+        # Gate on a repository variable, not the secret itself: the secrets context is not
+        # allowed in step-level if. Set repository variable CODE_SIGNING=true once the
+        # SIGNING_PFX / SIGNING_PFX_PASSWORD secrets are configured.
+        if: ${{ vars.CODE_SIGNING == 'true' }}
+        shell: pwsh
+        env:
+          SIGNING_PFX: ${{ secrets.SIGNING_PFX }}
+          SIGNING_PFX_PASSWORD: ${{ secrets.SIGNING_PFX_PASSWORD }}
+        run: |
+          $cert = Join-Path $env:TEMP "signing.pfx"
+          [IO.File]::WriteAllBytes($cert, [Convert]::FromBase64String($env:SIGNING_PFX))
+          $signtool = "C:\Program Files (x86)\Windows Kits\10\bin\10.0.22621.0\x64\signtool.exe"
+          if (-not (Test-Path $signtool)) { $signtool = (Get-Command signtool.exe -ErrorAction SilentlyContinue).Source }
+          foreach ($exe in Get-ChildItem ./publish/win-x64 -Filter *.exe) {
+            & $signtool sign /f $cert /p $env:SIGNING_PFX_PASSWORD /fd sha256 /td sha256 /tr http://timestamp.digicert.com $exe.FullName
+            if ($LASTEXITCODE -ne 0) { throw "signtool failed on $($exe.Name)" }
+          }
+      # Velopack CLI (vpk). Packs the publish dir into full + delta nupkg, writes RELEASES
+      # (SHA-256 per package) into the same dir, drops Update.exe next to the exe, and builds
+      # the one-click installer Enviro-Setup.exe (per-user, %LocalAppData%\Enviro — the layout
+      # the app detects as "installed"; portable zip users stay on the link-only path).
+      - name: Install vpk
+        run: dotnet tool install --global vpk --version 1.2.161
+      - name: Pack Velopack release
+        shell: pwsh
+        run: |
+          $env:PATH += ";" + (Join-Path $env:USERPROFILE ".dotnet\tools")
+          vpk pack --packId Enviro --packVersion ${{ steps.version.outputs.VERSION }} --packDir ./publish/win-x64 --mainExe Enviro.exe --icon src/enviro/Resources/favicon.ico
+      - name: Sign Update.exe (from vpk) when a certificate is present
+        if: ${{ vars.CODE_SIGNING == 'true' }}
+        shell: pwsh
+        env:
+          SIGNING_PFX: ${{ secrets.SIGNING_PFX }}
+          SIGNING_PFX_PASSWORD: ${{ secrets.SIGNING_PFX_PASSWORD }}
+        run: |
+          $exe = Join-Path ./publish/win-x64 "Update.exe"
+          if (Test-Path $exe) {
+            $cert = Join-Path $env:TEMP "signing.pfx"
+            [IO.File]::WriteAllBytes($cert, [Convert]::FromBase64String($env:SIGNING_PFX))
+            $signtool = "C:\Program Files (x86)\Windows Kits\10\bin\10.0.22621.0\x64\signtool.exe"
+            if (-not (Test-Path $signtool)) { $signtool = (Get-Command signtool.exe -ErrorAction SilentlyContinue).Source }
+            & $signtool sign /f $cert /p $env:SIGNING_PFX_PASSWORD /fd sha256 /td sha256 /tr http://timestamp.digicert.com $exe
+            if ($LASTEXITCODE -ne 0) { throw "signtool failed on Update.exe" }
+          }
+      # Portable artifact stays a plain zip: no self-replacement in a user-writable directory.
+      - name: Zip portable artifact
+        shell: pwsh
+        run: Compress-Archive -Path ./publish/win-x64/* -DestinationPath ./Enviro-${{ steps.version.outputs.VERSION }}-win-x64-portable.zip
+      # SHA256 for every shipped file goes into the release notes, so a package is verifiable
+      # even before the Authenticode certificate exists.
+      - name: Release notes with SHA256
+        shell: pwsh
+        run: |
+          $notes = "## Enviro v${{ steps.version.outputs.VERSION }}`n`nSHA256:`n`n````n"
+          Get-ChildItem ./publish/win-x64 -File | Where-Object { $_.Extension -in '.nupkg', '.msi' -or $_.Name -like '*-Setup.exe' -or $_.Name -eq 'RELEASES' } | Sort-Object Name | ForEach-Object {
+            $h = (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower()
+            $notes += "$h  $($_.Name)`n"
+          }
+          $notes += "`````n"
+          $notes | Out-File -FilePath ./release-notes.md -Encoding utf8
+      # Release carries the updater feed (nupkg + RELEASES) plus the Setup.exe installer;
+      # the portable zip stays a workflow artifact.
+      - name: Create GitHub Release with installer + nupkg + RELEASES
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $files = Get-ChildItem ./publish/win-x64 -File | Where-Object { $_.Extension -in '.nupkg', '.msi' -or $_.Name -like '*-Setup.exe' -or $_.Name -eq 'RELEASES' } | ForEach-Object { $_.FullName }
+          gh release create "v${{ steps.version.outputs.VERSION }}" --title "v${{ steps.version.outputs.VERSION }}" --notes-file ./release-notes.md --draft=false $files
+      - name: Upload portable zip artifact
         uses: actions/upload-artifact@v4
         with:
-          name: win-x64
-          path: ./publish/win-x64
+          name: win-x64-portable
+          path: ./Enviro-${{ steps.version.outputs.VERSION }}-win-x64-portable.zip

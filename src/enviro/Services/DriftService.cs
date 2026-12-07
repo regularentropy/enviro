@@ -32,7 +32,9 @@ internal interface IDriftService
     /// <summary>
     /// Undoes one row's external change in the registry itself: the row's baseline is written
     /// back under its original name (or the variable is deleted when the workspace never had it),
-    /// and the drift overlay is cleared. Refused for a scope this session must not mutate.
+    /// and the drift overlay is cleared. An <c>Added</c> row — an external creation — is removed
+    /// from its scope as well, so the next apply has nothing pending that would resurrect it.
+    /// Refused for a scope this session must not mutate.
     /// </summary>
     /// <param name="pm">The drifted row to revert.</param>
     /// <returns>True when the registry was written, false otherwise.</returns>
@@ -158,7 +160,9 @@ internal sealed class DriftService(
     /// back under its original name, or the variable is deleted when the row is an <c>Added</c>
     /// one the workspace never held. Refused without touching the registry when the row's scope
     /// must not be mutated this session. A failed write keeps the overlay, so the row stays
-    /// flagged and a later retry can still reach it.
+    /// flagged and a later retry can still reach it. A successful revert of an <c>Added</c> row
+    /// also removes the row from its scope (see <see cref="IEnvScope.Delete"/>), so the deleted
+    /// variable is not resurrected by the next apply.
     /// </summary>
     /// <param name="pm">The drifted row to revert.</param>
     /// <returns>True when the registry was written, false when refused or failed.</returns>
@@ -200,6 +204,13 @@ internal sealed class DriftService(
 
         pm.IsDrifted = false;
         pm.LiveValue = null;
+
+        // An Added row is a variable the workspace never held (it came in through AddExternal):
+        // the revert just deleted that external creation from the registry, so the row leaves the
+        // scope too — left pending-Added, the next Apply would write the variable right back.
+        // Delete removes an Added row outright and records the removal, so undo can bring it back.
+        if (pm.State == EnvironmentalVariableState.Added)
+            scope.Delete(pm);
 
         log?.Info($"Reverted {scope.Type} variable \"{pm.OriginalName}\" to baseline");
 

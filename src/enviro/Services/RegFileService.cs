@@ -23,6 +23,9 @@ internal sealed class RegFileService(IAppLog log, IVariableFileService variableF
 {
     private const string Header = "Windows Registry Editor Version 5.00";
 
+    /// <summary>Strict UTF-8 without a BOM: decoding fails closed on bytes above 0x7F.</summary>
+    private static readonly UTF8Encoding Utf8Strict = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
+
     /// <summary>
     /// One value assignment: a quoted, escaped name, an equals sign and the encoded value.
     /// </summary>
@@ -49,7 +52,16 @@ internal sealed class RegFileService(IAppLog log, IVariableFileService variableF
         if (bytes is null)
             return (null, error);
 
-        var text = DetectEncoding(bytes).GetString(bytes);
+        string text;
+
+        try
+        {
+            text = DetectEncoding(bytes).GetString(bytes);
+        }
+        catch (DecoderFallbackException)
+        {
+            return (null, AtomicFile.Fail(log, path, "The file is not valid UTF-8 or UTF-16 text. An ANSI REGEDIT4 export with non-ASCII characters must be re-saved as Unicode (UTF-16) or UTF-8 before import."));
+        }
 
         var lines = text.Replace("\r\n", "\n").Split('\n');
         var headerIndex = Array.FindIndex(lines, line => line.TrimStart(' ', '\uFEFF', '\t').Trim().Length > 0);
@@ -318,14 +330,15 @@ internal sealed class RegFileService(IAppLog log, IVariableFileService variableF
 
     /// <summary>
     /// Decodes the file's character encoding from its first bytes: regedit writes UTF-16LE or
-    /// UTF-16BE with a BOM, while REGEDIT4 exports are ANSI, which UTF-8 decoding reads plainly.
+    /// UTF-16BE with a BOM, while a BOM-less file is decoded as strict UTF-8, so an ANSI
+    /// REGEDIT4 export with bytes above 0x7F is refused instead of silently corrupted.
     /// </summary>
     /// <param name="bytes">The raw file bytes.</param>
     /// <returns>The encoding to decode with.</returns>
     private static Encoding DetectEncoding(ReadOnlySpan<byte> bytes) =>
         bytes.Length >= 2 && bytes[0] == 0xFF && bytes[1] == 0xFE ? Encoding.Unicode
         : bytes.Length >= 2 && bytes[0] == 0xFE && bytes[1] == 0xFF ? Encoding.BigEndianUnicode
-        : Encoding.UTF8;
+        : Utf8Strict;
 
     /// <summary>
     /// Unescapes a name or REG_SZ value: a backslash escapes a backslash or a double quote.

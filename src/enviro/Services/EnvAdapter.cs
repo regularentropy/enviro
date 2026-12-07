@@ -105,11 +105,13 @@ internal sealed class EnvAdapter(IEnvService _es, IAppLog _log) : IEnvAdapter
                 try
                 {
                     // A renamed row was never written under its new name, so the key to remove is
-                    // the original one. Windows keys are case-insensitive, hence the ordinal compare.
-                    // The removal is skipped when another row now holds that name: with chained
-                    // renames the other row's write owns the key, and deleting it here would drop
-                    // the value that write just put there.
-                    if (!string.Equals(model.OriginalName, model.Name, StringComparison.Ordinal)
+                    // the original one. Windows keys are case-insensitive, so a case-only rename
+                    // (Path -> PATH) is not a rename at all: removing the "old" key would delete
+                    // the same live value the write below puts back, and a failed write would
+                    // leave the variable gone. The removal is skipped when another row now holds
+                    // that name: with chained renames the other row's write owns the key, and
+                    // deleting it here would drop the value that write just put there.
+                    if (!EnvModel.SameName(model.OriginalName, model.Name)
                         && !scope.Rows.OfType<EnvModel>().Any(m => m != model && EnvModel.SameName(m.Name, model.OriginalName)))
                     {
                         Environment.SetEnvironmentVariable(model.OriginalName, null, target);

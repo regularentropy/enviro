@@ -75,6 +75,10 @@ internal static class DialogHelper
     /// <summary>
     /// Shows one message dialog, owned by the window that is currently active so it stays modal to it.
     /// </summary>
-    private static DialogResult Show(string message, string title, MessageBoxIcon icon, MessageBoxButtons buttons) =>
-        new MessageForm(message, title, icon, buttons).ShowDialog(Form.ActiveForm);
+    private static DialogResult Show(string message, string title, MessageBoxIcon icon, MessageBoxButtons buttons)
+    {
+        // ShowDialog only hides the form, so a using is required to dispose it instead of leaking every dialog.
+        using var form = new MessageForm(message, title, icon, buttons);
+        return form.ShowDialog(Form.ActiveForm);
+    }
 }

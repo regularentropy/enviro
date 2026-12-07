@@ -481,4 +481,89 @@ public class ApplyUndoScenariosTests
         Assert.True(ws.History.CanUndo);
         Assert.False(ws.History.CanRedo);
     }
+
+    [Fact]
+    public void Undo_past_an_applied_deletion_after_a_restore_still_reads_a_pending_recreate()
+    {
+        var ws = new Workspace();
+        ws.User.Replace([Workspace.Row("A", "v")]);
+        var a = ws.User.GetByName("A")!;
+
+        ws.User.Delete(a);                                          // step 1: pending Deleted
+        ws.User.MarkApplied(a, EnvironmentalVariableState.Deleted); // step 2: the registry loses A
+        ws.Undo();                                                  // step 2 undone: row back, system lacks A
+        ws.User.Restore(a);                                         // step 3: re-create pending (Added)
+        Assert.Equal(EnvironmentalVariableState.Added, a.State);
+
+        ws.Undo(); // step 3 undone: Deleted again, and the applied-deletion fact must survive
+        Assert.Equal(EnvironmentalVariableState.Deleted, a.State);
+
+        ws.Undo(); // step 1 undone: the system lacks A, so the row is a pending re-create, not Unchanged
+        Assert.Equal(EnvironmentalVariableState.Added, a.State);
+        Assert.Equal("A", a.Name);
+        Assert.Equal("v", a.Path);
+        Assert.Single(ws.User.Rows);
+        Assert.True(ws.User.HasChanges()); // a later Apply re-creates the variable
+        Assert.False(ws.History.CanUndo);
+
+        ws.Redo(); // step 1 redone
+        Assert.Equal(EnvironmentalVariableState.Deleted, a.State);
+
+        ws.Redo(); // step 3 redone: the re-create is pending again, against the still-absent system entry
+        Assert.Equal(EnvironmentalVariableState.Added, a.State);
+        Assert.True(ws.User.HasChanges());
+        Assert.False(ws.History.CanRedo);
+    }
+
+    [Fact]
+    public void Undo_past_an_applied_deletion_after_a_reset_still_reads_a_pending_recreate()
+    {
+        var ws = new Workspace();
+        ws.User.Replace([Workspace.Row("A", "v")]);
+        var a = ws.User.GetByName("A")!;
+
+        ws.User.Delete(a);                                          // step 1
+        ws.User.MarkApplied(a, EnvironmentalVariableState.Deleted); // step 2
+        ws.Undo();                                                  // row back as Deleted
+        ws.User.Reset(a);                                           // step 3: absent from the system -> Added
+        Assert.Equal(EnvironmentalVariableState.Added, a.State);
+
+        ws.Undo(); // step 3 undone
+        Assert.Equal(EnvironmentalVariableState.Deleted, a.State);
+
+        ws.User.Restore(a); // the membership was not consumed, so this still reads as a re-create
+        Assert.Equal(EnvironmentalVariableState.Added, a.State);
+
+        ws.Undo(); // the restore undone
+        ws.Undo(); // step 1 undone: system lacks A -> pending re-create, never a false Unchanged
+        Assert.Equal(EnvironmentalVariableState.Added, a.State);
+        Assert.True(ws.User.HasChanges());
+        Assert.False(ws.History.CanUndo);
+
+        ws.Redo();
+        ws.Redo();
+        ws.Redo();
+        Assert.Equal(EnvironmentalVariableState.Added, a.State); // redone to the reset state
+        Assert.Single(ws.User.Rows);
+    }
+
+    [Fact]
+    public void Redo_across_an_applied_deletion_keeps_the_absent_baseline_for_a_later_restore()
+    {
+        var ws = new Workspace();
+        ws.User.Replace([Workspace.Row("A", "v")]);
+        var a = ws.User.GetByName("A")!;
+
+        ws.User.Delete(a);                                          // step 1
+        ws.User.MarkApplied(a, EnvironmentalVariableState.Deleted); // step 2: registry loses A
+        ws.Undo(); // row back as Deleted
+        ws.Redo(); // the applied deletion replays: row leaves again
+        Assert.Empty(ws.User.Rows);
+        ws.Undo(); // and back once more
+        Assert.Equal(EnvironmentalVariableState.Deleted, a.State);
+
+        ws.User.Restore(a); // the system still lacks A -> re-create, not Unchanged
+        Assert.Equal(EnvironmentalVariableState.Added, a.State);
+        Assert.True(ws.User.HasChanges());
+    }
 }

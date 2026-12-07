@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using enviro.Models;
 using enviro.Services;
 using enviro.Static;
@@ -11,6 +12,7 @@ namespace enviro.Forms;
 internal partial class EditForm : AbstractEntryForm
 {
     private readonly EnvModel _pm_ref;
+    private readonly PropertyChangedEventHandler _driftHandler;
 
     public EditForm(IEnvScope scope, EnvModel pm, ICorruptedPathService corruption)
         : base(scope, corruption)
@@ -23,14 +25,25 @@ internal partial class EditForm : AbstractEntryForm
         // The drift overlay can appear or clear while this dialog is open (the periodic drift
         // check runs on the UI thread), so the warning follows the row's flag.
         UpdateDriftOverlay(pm);
-        pm.PropertyChanged += (_, e) =>
+        // Stored in a field so it can be detached on close: the model is owned by the service and
+        // outlives this dialog, so a leaked subscription would root every EditForm forever and keep
+        // the 30s drift timer calling UpdateDriftOverlay on closed forms.
+        _driftHandler = (_, e) =>
         {
             if (e.PropertyName is nameof(EnvModel.IsDrifted) or nameof(EnvModel.LiveValue))
                 UpdateDriftOverlay(pm);
         };
+        pm.PropertyChanged += _driftHandler;
 
         this.Text = "Edit";
         addButton.Text = "Save";
+    }
+
+    protected override void OnFormClosed(FormClosedEventArgs e)
+    {
+        // Detach before the base call so the service-owned model releases this closed form.
+        _pm_ref.PropertyChanged -= _driftHandler;
+        base.OnFormClosed(e);
     }
 
     /// <summary>

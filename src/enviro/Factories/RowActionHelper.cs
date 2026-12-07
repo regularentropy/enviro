@@ -37,7 +37,9 @@ internal static class RowActionHelper
         if (!TryGetMutableScope(grid, env, out var scope))
             return;
 
-        forms.Create(scope.Type).ShowDialog();
+        // ShowDialog only hides the form, so a using is required to dispose it and release the graph.
+        using var form = forms.Create(scope.Type);
+        form.ShowDialog();
     }
 
     /// <summary>
@@ -54,7 +56,11 @@ internal static class RowActionHelper
         var model = ControlHelper.GetCurrentModel(grid);
 
         if (model is not null)
-            forms.Create(model, scope.Type).ShowDialog();
+        {
+            // ShowDialog only hides the form, so a using is required to dispose it and release the graph.
+            using var form = forms.Create(model, scope.Type);
+            form.ShowDialog();
+        }
     }
 
     /// <summary>

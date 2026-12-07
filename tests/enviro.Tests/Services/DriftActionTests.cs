@@ -185,6 +185,62 @@ public class DriftActionTests
     }
 
     [Fact]
+    public void Revert_of_an_external_creation_removes_the_row_so_apply_has_nothing_pending()
+    {
+        var env = new EnvService(new UndoHistory());
+        ((EnvScope)env.User).Replace([]);
+        // What the drift check produces for a variable created outside enviro: an Added+drifted row.
+        var row = new EnvModel
+        {
+            Name = "NEW",
+            OriginalName = "NEW",
+            Path = "installer value",
+            OriginalPath = "installer value",
+            State = EnvironmentalVariableState.Added,
+            IsDrifted = true,
+            LiveValue = "installer value",
+        };
+        env.User.AddExternal([row]);
+        var (svc, writes) = WriterService(env);
+
+        var reverted = svc.Revert(row);
+
+        Assert.True(reverted);
+        var write = Assert.Single(writes);
+        Assert.Equal("NEW", write.Name);
+        Assert.Null(write.Value); // the external creation is deleted from the registry
+        Assert.Null(env.User.GetByName("NEW")); // and the row left: no pending Added to resurrect it
+        Assert.False(env.HasChanges());
+        Assert.False(row.IsDrifted);
+        Assert.Null(row.LiveValue);
+
+        Assert.True(env.CanUndo); // the removal went through the undo-recorded API
+        env.Undo();
+        Assert.Same(row, env.User.GetByName("NEW")); // undo brings the row back
+        Assert.Equal(EnvironmentalVariableState.Added, row.State);
+    }
+
+    [Fact]
+    public void Revert_of_a_drifted_live_row_keeps_the_row_and_only_clears_the_overlay()
+    {
+        var env = new EnvService(new UndoHistory());
+        var row = Workspace.Row("A", "baseline");
+        ((EnvScope)env.User).Replace([row]);
+        FlagDrift(row, "setx wrote this");
+        var (svc, writes) = WriterService(env);
+
+        var reverted = svc.Revert(row);
+
+        Assert.True(reverted);
+        Assert.Single(writes);
+        Assert.NotNull(env.User.GetByName("A")); // a persisted row stays in its scope
+        Assert.Equal(EnvironmentalVariableState.Unchanged, row.State);
+        Assert.False(env.HasChanges()); // the baseline was written back: nothing pending
+        Assert.False(row.IsDrifted);
+        Assert.Null(row.LiveValue);
+    }
+
+    [Fact]
     public void Revert_refuses_a_scope_this_session_must_not_mutate()
     {
         var env = new EnvService(new UndoHistory());

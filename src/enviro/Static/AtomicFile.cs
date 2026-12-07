@@ -20,17 +20,27 @@ internal static class AtomicFile
     public const long MaxFileBytes = 64 * 1024 * 1024;
 
     /// <summary>
-    /// Writes a file atomically: the text goes to <c>path + ".tmp"</c> first and is then moved
-    /// over the target, so a failed write leaves the previous file intact.
+    /// Writes a file atomically: the text goes to a per-write temporary file next to the target
+    /// (a unique name, so two instances saving at once never move each other's content) and is
+    /// then moved over the target, so a failed write leaves the previous file intact. A failed
+    /// write's orphaned temporary file is removed best-effort.
     /// </summary>
     /// <param name="path">The file to write.</param>
     /// <param name="text">The text to write.</param>
     /// <param name="encoding">The encoding to write with; null writes UTF-8 without a BOM.</param>
     public static void WriteText(string path, string text, Encoding? encoding = null)
     {
-        var tempPath = path + ".tmp";
-        File.WriteAllText(tempPath, text, encoding ?? new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
-        File.Move(tempPath, path, overwrite: true);
+        var tempPath = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try
+        {
+            File.WriteAllText(tempPath, text, encoding ?? new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+            File.Move(tempPath, path, overwrite: true);
+        }
+        catch
+        {
+            try { File.Delete(tempPath); } catch { /* best effort */ }
+            throw;
+        }
     }
 
     /// <summary>

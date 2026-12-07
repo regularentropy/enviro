@@ -2,6 +2,7 @@ using enviro.Models;
 using enviro.Services;
 using System.ComponentModel;
 using System.Data;
+using System.Runtime.CompilerServices;
 
 namespace enviro.Static;
 
@@ -48,7 +49,8 @@ internal static class GridStyleHelper
     /// </summary>
     /// <param name="e">The cell formatting event arguments.</param>
     /// <param name="model">The environmental variable model associated with the cell.</param>
-    public static void ApplyStateFormatting(DataGridViewCellFormattingEventArgs e, EnvModel model)
+    /// <param name="fallbackFont">The font used when the cell style carries none, typically the grid's font.</param>
+    public static void ApplyStateFormatting(DataGridViewCellFormattingEventArgs e, EnvModel model, Font fallbackFont)
     {
         var colors = ThemePalette.Row(model.State, model.IsCorrupted, model.IsDrifted);
 
@@ -57,8 +59,20 @@ internal static class GridStyleHelper
         e.CellStyle.SelectionForeColor = ThemePalette.SelectionText;
 
         if (model.State == EnvironmentalVariableState.Deleted)
-            e.CellStyle.Font = new Font(e.CellStyle.Font, FontStyle.Strikeout);
+        {
+            // One strikeout derivative per base font, cached for its lifetime: a fresh Font per
+            // formatting pass would churn GDI handles towards the process-wide cap and is never
+            // disposed per paint. The derivative is collected together with its base font.
+            var baseFont = e.CellStyle.Font ?? fallbackFont;
+            e.CellStyle.Font = StrikeoutFonts.GetValue(baseFont, f => new Font(f, FontStyle.Strikeout));
+        }
     }
+
+    /// <summary>
+    /// The strikeout derivative of each base font that has already been applied to a deleted row,
+    /// keyed weakly by the base font so the copies die with it instead of leaking GDI handles.
+    /// </summary>
+    private static readonly ConditionalWeakTable<Font, Font> StrikeoutFonts = new();
 
     /// <summary>
     /// Returns the single character that conveys the row's state in the indicator column.

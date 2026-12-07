@@ -189,7 +189,10 @@ internal sealed class EnvScope(EnvironmentalVariableType type, IUndoHistory hist
 
     // Rows whose registry key an applied deletion removed and no later write re-created: their
     // system baseline is "absent", which a pending Deleted row's originals cannot express, so
-    // undoing past that apply must not claim the row matches the system.
+    // undoing past that apply must not claim the row matches the system. This set is a fact
+    // about the live system, not about the workspace: only a registry write (MarkApplied) or a
+    // refill (Replace) may change it, never an in-memory mutation and never an undo/redo replay,
+    // so Reset/Restore only read it — that way undoing them needs no restoration here.
     private readonly HashSet<EnvModel> _appliedDeleted = [];
 
     /// <summary>
@@ -782,7 +785,10 @@ internal sealed class EnvScope(EnvironmentalVariableType type, IUndoHistory hist
         var before = RowFields.Of(pm);
         pm.Name = pm.OriginalName;
         pm.Path = pm.OriginalPath;
-        pm.State = _appliedDeleted.Remove(pm)
+        // Read-only against the applied-deleted set: the membership is a fact about the live
+        // system, and undo/redo never replay registry writes, so consuming it here would lose
+        // it for every later undo past this step.
+        pm.State = _appliedDeleted.Contains(pm)
             ? EnvironmentalVariableState.Added
             : EnvironmentalVariableState.Unchanged;
         Record(deltas, pm, before);
@@ -798,8 +804,9 @@ internal sealed class EnvScope(EnvironmentalVariableType type, IUndoHistory hist
         pm.Name = pm.OriginalName;
         pm.Path = pm.OriginalPath; // restore the baseline value too, mirroring Reset
         // A row whose applied deletion was undone is absent from the system, so restoring it
-        // means creating it again, not claiming it is unchanged.
-        pm.State = _appliedDeleted.Remove(pm)
+        // means creating it again, not claiming it is unchanged. Read-only against the set,
+        // like Reset: the membership must survive this step's undo.
+        pm.State = _appliedDeleted.Contains(pm)
             ? EnvironmentalVariableState.Added
             : EnvironmentalVariableState.Unchanged;
         Record(deltas, pm, before);

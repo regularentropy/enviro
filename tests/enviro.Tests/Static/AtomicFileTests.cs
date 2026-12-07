@@ -45,6 +45,29 @@ public class AtomicFileTests : IDisposable
     }
 
     [Fact]
+    public void WriteText_round_trips_and_leaves_no_temp_file_beside_the_target()
+    {
+        var path = TempFile("roundtrip.txt");
+
+        AtomicFile.WriteText(path, "payload");
+
+        Assert.Equal("payload", File.ReadAllText(path));
+        Assert.Empty(Directory.GetFiles(_dir, "roundtrip.txt*.tmp"));
+    }
+
+    [Fact]
+    public async Task WriteText_parallel_writes_to_the_same_path_all_land_and_leave_no_temp_files()
+    {
+        var path = TempFile("parallel.txt");
+        var contents = Enumerable.Range(0, 8).Select(i => $"content-{i}").ToArray();
+
+        await Task.WhenAll(contents.Select(c => Task.Run(() => AtomicFile.WriteText(path, c))));
+
+        Assert.Contains(File.ReadAllText(path), contents);
+        Assert.Empty(Directory.GetFiles(_dir, "parallel.txt*.tmp"));
+    }
+
+    [Fact]
     public void WriteText_defaults_to_utf8_without_a_bom()
     {
         var path = TempFile("out.txt");

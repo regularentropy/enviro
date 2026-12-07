@@ -117,6 +117,56 @@ public class RegFileServiceTests : IDisposable
     }
 
     [Fact]
+    public void Read_refuses_bom_less_file_with_raw_cp1252_byte()
+    {
+        var path = TempFile("cp1252.reg");
+        File.WriteAllBytes(path, new byte[]
+        {
+            (byte)'R', (byte)'E', (byte)'G', (byte)'E', (byte)'D', (byte)'I', (byte)'T', (byte)'4', (byte)'\r', (byte)'\n',
+            (byte)'\r', (byte)'\n', (byte)'[', (byte)'H', (byte)'K', (byte)'E', (byte)'Y', (byte)'_', (byte)'C', (byte)'U',
+            (byte)'R', (byte)'R', (byte)'E', (byte)'N', (byte)'T', (byte)'_', (byte)'U', (byte)'S', (byte)'E', (byte)'R',
+            (byte)'\\', (byte)'E', (byte)'n', (byte)'v', (byte)'i', (byte)'r', (byte)'o', (byte)'n', (byte)'m', (byte)'e',
+            (byte)'n', (byte)'t', (byte)']', (byte)'\r', (byte)'\n', (byte)'"', (byte)'E', (byte)'N', (byte)'V', (byte)'I',
+            (byte)'R', (byte)'O', (byte)'_', (byte)'T', (byte)'E', (byte)'S', (byte)'T', (byte)'_', (byte)'A', (byte)'"',
+            (byte)'=', (byte)'"', (byte)'B', 0xFC, (byte)'r', (byte)'o', (byte)'"', (byte)'\r', (byte)'\n',
+        });
+
+        var (file, error) = _service.Read(path);
+
+        Assert.Null(file);
+        Assert.Contains("UTF-8 or UTF-16", error);
+        Assert.DoesNotContain("\uFFFD", error);
+    }
+
+    [Fact]
+    public void Read_accepts_bom_less_utf8_file_with_non_ascii_value()
+    {
+        var path = TempFile("utf8.reg");
+        File.WriteAllText(path, "REGEDIT4\r\n\r\n[HKEY_CURRENT_USER\\Environment]\r\n\"ENVIRO_TEST_A\"=\"Büro\"\r\n",
+            new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+
+        var (file, error) = _service.Read(path);
+
+        Assert.Null(error);
+        Assert.NotNull(file);
+        Assert.Equal("Büro", file!.User!["ENVIRO_TEST_A"]);
+    }
+
+    [Fact]
+    public void Read_accepts_utf16le_bom_file_with_non_ascii_value()
+    {
+        var path = TempFile("utf16le.reg");
+        File.WriteAllText(path, "Windows Registry Editor Version 5.00\r\n\r\n[HKEY_CURRENT_USER\\Environment]\r\n\"ENVIRO_TEST_A\"=\"Büro\"\r\n",
+            Encoding.Unicode);
+
+        var (file, error) = _service.Read(path);
+
+        Assert.Null(error);
+        Assert.NotNull(file);
+        Assert.Equal("Büro", file!.User!["ENVIRO_TEST_A"]);
+    }
+
+    [Fact]
     public void Read_rejects_a_missing_header()
     {
         var path = TempFile("noheader.reg");

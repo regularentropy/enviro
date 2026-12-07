@@ -99,6 +99,30 @@ internal static class ValidationHelper
         string.Join(';', segments.Where(segment => !string.IsNullOrWhiteSpace(segment)));
 
     /// <summary>
+    /// Splits a value into its <c>;</c>-separated entries exactly as written: every piece is
+    /// kept, including empty ones, and no segment is trimmed — <c>"C:\a;;C:\b;"</c> yields
+    /// <c>"C:\a"</c>, <c>""</c>, <c>"C:\b"</c>, <c>""</c>. Unlike <see cref="SplitPathList"/> this
+    /// never drops or alters a segment, so together with <see cref="JoinPathListVerbatim"/> it
+    /// round-trips any value: split then join returns the original string unchanged.
+    /// </summary>
+    /// <param name="value">The variable value to split.</param>
+    /// <returns>Every segment, in order, including empty ones.</returns>
+    public static IEnumerable<string> SplitPathListVerbatim(string value) =>
+        value.Split(';');
+
+    /// <summary>
+    /// Joins entries into a <c>;</c>-separated value exactly as given: blank entries are kept
+    /// and no segment is trimmed — <c>["C:\a", "", "C:\b", ""]</c> yields <c>"C:\a;;C:\b;"</c>.
+    /// Unlike <see cref="JoinPathList"/> this never drops or alters a segment, so together with
+    /// <see cref="SplitPathListVerbatim"/> it round-trips any value: split then join returns the
+    /// original string unchanged. A null entry joins as empty.
+    /// </summary>
+    /// <param name="segments">The entries to join.</param>
+    /// <returns>The joined value, with every segment kept verbatim.</returns>
+    public static string JoinPathListVerbatim(IEnumerable<string?> segments) =>
+        string.Join(';', segments.Select(segment => segment ?? string.Empty));
+
+    /// <summary>
     /// Checks whether a single <c>;</c>-separated segment points at a missing location.
     /// The segment must already be expanded; non-path text is never missing.
     /// </summary>

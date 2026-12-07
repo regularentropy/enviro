@@ -292,7 +292,7 @@ internal sealed class EnvGridFactory : IEnvGridFactory
                 if (e.RowIndex < 0 || e.ColumnIndex < 0 || grid.Rows[e.RowIndex].DataBoundItem is not EnvModel pm)
                     return;
 
-                GridStyleHelper.ApplyStateFormatting(e, pm);
+                GridStyleHelper.ApplyStateFormatting(e, pm, grid.Font);
 
                 // The indicator column is unbound: render the state glyph from the model.
                 if (grid.Columns[e.ColumnIndex].Name == StateIndicatorColumnName)

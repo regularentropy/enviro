@@ -101,12 +101,14 @@ internal partial class PathEntriesControl : UserControl
     }
 
     /// <summary>
-    /// The list joined with <c>;</c>, dropping blank entries.
+    /// The list joined with <c>;</c> exactly as the rows hold it: no segment is trimmed and no
+    /// blank row is dropped, so <see cref="LoadValue"/> followed by <see cref="JoinedValue"/>
+    /// reproduces the loaded value byte for byte.
     /// </summary>
     public string JoinedValue =>
-        ValidationHelper.JoinPathList(segmentsGrid.Rows
+        ValidationHelper.JoinPathListVerbatim(segmentsGrid.Rows
             .Cast<DataGridViewRow>()
-            .Select(row => row.Cells[valueColumn.Index].Value?.ToString()?.Trim() ?? string.Empty));
+            .Select(row => row.Cells[valueColumn.Index].Value?.ToString()));
 
     /// <summary>
     /// Sets the drift overlay from the bound row: when the variable was changed outside enviro,
@@ -128,8 +130,9 @@ internal partial class PathEntriesControl : UserControl
     }
 
     /// <summary>
-    /// Replaces the list with the non-blank segments of a value. Does not raise
-    /// <see cref="ValueChanged"/>.
+    /// Replaces the list with the segments of a value, verbatim: every <c>;</c>-separated piece
+    /// becomes one row, including empty ones (a trailing <c>;</c> yields a trailing empty row)
+    /// and any surrounding spaces. Does not raise <see cref="ValueChanged"/>.
     /// </summary>
     /// <param name="value">The <c>;</c>-separated value to load.</param>
     public void LoadValue(string value)
@@ -144,8 +147,8 @@ internal partial class PathEntriesControl : UserControl
         {
             segmentsGrid.Rows.Clear();
 
-            foreach (var segment in ValidationHelper.SplitPathList(value))
-                AddRow(segment.Trim());
+            foreach (var segment in ValidationHelper.SplitPathListVerbatim(value))
+                AddRow(segment);
 
             if (segmentsGrid.Rows.Count > 0)
                 segmentsGrid.CurrentCell = segmentsGrid.Rows[0].Cells[valueColumn.Index];
@@ -397,9 +400,13 @@ internal partial class PathEntriesControl : UserControl
         if (dialog.ShowDialog() != CommonFileDialogResult.Ok)
             return;
 
+        // The picker's result is newly entered input, so its surrounding spaces are dropped
+        // here; rows loaded or edited by the user keep their text verbatim.
+        var segment = dialog.FileName.Trim();
+
         var index = segmentsGrid.Rows.Count;
-        Push(new(SegmentDeltaKind.Add, index, -1, null, dialog.FileName));
-        AddRow(dialog.FileName);
+        Push(new(SegmentDeltaKind.Add, index, -1, null, segment));
+        AddRow(segment);
         segmentsGrid.CurrentCell = segmentsGrid.Rows[index].Cells[valueColumn.Index];
         NotifyValueChanged();
     }

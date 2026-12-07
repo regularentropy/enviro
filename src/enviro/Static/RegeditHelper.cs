@@ -31,7 +31,11 @@ internal static class RegeditHelper
                 @"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Applets\Regedit",
                 "LastKey",
                 KeyPath(type));
-            Process.Start(new ProcessStartInfo { FileName = "regedit.exe", UseShellExecute = true });
+            // Absolute path: a bare "regedit.exe" resolves through the executable search order,
+            // which includes the user-writable install dir — a planted regedit.exe would run,
+            // elevated in an admin session. The Windows folder is not user-writable.
+            var regeditPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "regedit.exe");
+            Process.Start(new ProcessStartInfo { FileName = regeditPath, UseShellExecute = true });
             return true;
         }
         catch (Exception)

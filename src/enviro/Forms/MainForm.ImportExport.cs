@@ -16,8 +16,9 @@ internal partial class MainForm
     {
         var dialog = new CommonSaveFileDialog
         {
-            // No default extension: with none set, the dialog appends the selected filter's own
-            // extension, so the name the user picks carries the format they chose.
+            // No default extension: the extension is forced below to match the selected filter,
+            // and overwrite is confirmed on the final name because the dialog only validates the
+            // typed name, before that extension is appended.
             DefaultFileName = $"enviro-variables-{DateTime.Now:yyyyMMdd}",
         };
         dialog.Filters.Add(new CommonFileDialogFilter("JSON files", "*.json"));
@@ -37,6 +38,14 @@ internal partial class MainForm
 
         if (!reg && Path.GetExtension(path).Length == 0)
             path += ".json";
+
+        // The dialog's overwrite prompt checked the typed name, not the final one with the forced
+        // extension, so an existing file could be silently replaced.
+        if (File.Exists(path) &&
+            DialogHelper.ShowConfirm(
+                $"\"{Path.GetFileName(path)}\" already exists in this folder.\nOverwrite it?", "Export variables")
+                != DialogResult.OK)
+            return;
 
         var entries = files.Entries(files.Snapshot(_envService));
 

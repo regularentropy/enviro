@@ -276,7 +276,13 @@ internal partial class UpdateForm : Form
         {
             // Arming failed: the window stays open and says why instead of looking unchanged.
             Render(UpdateViewState.RestartFailed);
+            return;
         }
+
+        // The callback's Application.Exit() ran inside this modal loop, which does not unwind
+        // on a quit request, so the window closes here and the owner re-issues the exit once
+        // ShowDialog has returned.
+        Close();
     }
 
     /// <summary>

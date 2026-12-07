@@ -11,17 +11,28 @@ internal static class ClipboardHelper
     /// Copies plain text to the clipboard, ignoring a clipboard held open by another process.
     /// </summary>
     /// <param name="text">The text to copy.</param>
-    public static void CopyText(string text)
+    public static void CopyText(string? text)
     {
+        // Clipboard.SetText throws on both null and empty, so there is nothing to copy.
+        if (string.IsNullOrEmpty(text))
+            return;
+
         try
         {
-            Clipboard.SetText(text);
+            SetText(text);
         }
         catch (System.Runtime.InteropServices.ExternalException)
         {
             // Another process holds the clipboard open: an environmental condition, not an app error.
         }
     }
+
+    /// <summary>
+    /// One indirection keeps the Windows-only Clipboard call out of CopyText's body, so the
+    /// empty-input guard above is reached before anything Windows-only is loaded.
+    /// </summary>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private static void SetText(string text) => Clipboard.SetText(text);
 
     /// <summary>
     /// Copies the grid's selected rows to the clipboard in the given format — the one copy path

@@ -796,6 +796,7 @@ internal sealed class EnvScope(EnvironmentalVariableType type, IUndoHistory hist
     {
         var before = RowFields.Of(pm);
         pm.Name = pm.OriginalName;
+        pm.Path = pm.OriginalPath; // restore the baseline value too, mirroring Reset
         // A row whose applied deletion was undone is absent from the system, so restoring it
         // means creating it again, not claiming it is unchanged.
         pm.State = _appliedDeleted.Remove(pm)

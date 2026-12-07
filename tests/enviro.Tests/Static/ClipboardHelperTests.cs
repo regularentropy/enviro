@@ -43,6 +43,12 @@ public class ClipboardHelperTests
     }
 
     [Fact]
+    public void CopyText_of_null_does_not_throw() => ClipboardHelper.CopyText(null);
+
+    [Fact]
+    public void CopyText_of_empty_does_not_throw() => ClipboardHelper.CopyText("");
+
+    [Fact]
     public void FormatNameLines_and_FormatValueLines_join_one_property_per_line()
     {
         var many = new[] { Workspace.Row("PATH", "a;b"), Workspace.Row("JAVA_HOME", @"C:\jdk") };

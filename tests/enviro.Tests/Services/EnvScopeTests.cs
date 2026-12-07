@@ -216,6 +216,20 @@ public class EnvScopeTests
     }
 
     [Fact]
+    public void Restore_of_an_edited_then_deleted_row_resets_its_path_too()
+    {
+        var scope = ScopeWith(Row("A", "v"));
+        var a = scope.GetByName("A")!;
+        scope.Update(a, "edited");
+        scope.Delete(a);
+
+        scope.Restore(a);
+
+        Assert.Equal(EnvironmentalVariableState.Unchanged, a.State);
+        Assert.Equal("v", a.Path); // the edited value must not survive the restore
+    }
+
+    [Fact]
     public void Reset_returns_a_modified_row_to_its_baseline()
     {
         var scope = ScopeWith(Row("A", "v"));

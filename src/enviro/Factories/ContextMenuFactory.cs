@@ -122,7 +122,8 @@ internal sealed class ContextMenuFactory : IContextMenuFactory
                         DialogHelper.ShowError($"Could not write the original value of \"{pm.Name}\" back to the registry.", "Revert");
                 });
 
-            cms.Items.Add("Copy live value", null, (_, _) => ClipboardHelper.CopyText(pm.LiveValue!));
+            if (pm.LiveValue is not null)
+                cms.Items.Add("Copy live value", null, (_, _) => ClipboardHelper.CopyText(pm.LiveValue));
         }
 
         return cms;

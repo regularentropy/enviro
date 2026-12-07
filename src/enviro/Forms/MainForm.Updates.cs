@@ -171,6 +171,12 @@ internal partial class MainForm
             form.ShowDialog();
         else
             form.ShowDialog(owner);
+
+        // The restart path armed Update.exe and asked the process to exit from inside the
+        // modal loop, which ignores the quit request; now that ShowDialog has returned, the
+        // main loop can act on it, the same place the elevation restart exits from.
+        if (_isRestarting)
+            Application.Exit();
     }
 
     /// <summary>

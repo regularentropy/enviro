@@ -182,6 +182,7 @@ public class CorruptedPathServiceTests
         public void Delete(EnvModel pm) => throw new NotSupportedException();
         public bool Contains(string name) => throw new NotSupportedException();
         public EnvModel? GetByName(string name) => throw new NotSupportedException();
+        public EnvModel? GetByNameOrBaseline(string name) => throw new NotSupportedException();
         public void Reset(EnvModel pm) => throw new NotSupportedException();
         public void Restore(EnvModel pm) => throw new NotSupportedException();
         public void MarkApplied(EnvModel model, EnvironmentalVariableState appliedState) => throw new NotSupportedException();

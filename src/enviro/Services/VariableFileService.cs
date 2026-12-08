@@ -292,6 +292,8 @@ internal sealed class VariableFileService(IAppLog _log) : IVariableFileService
     /// <summary>
     /// Resolves one entry's import status. The elevation gate comes first, so a machine section in a
     /// standard-user session reads as skipped as a whole — the same gate the import itself applies.
+    /// Names resolve baseline-aware (current OR original name), the same rule the import merge's name
+    /// index applies, so the review and the merge agree over a pending rename.
     /// </summary>
     /// <param name="scope">The entry's scope.</param>
     /// <param name="entry">The name and value the file holds.</param>
@@ -312,7 +314,7 @@ internal sealed class VariableFileService(IAppLog _log) : IVariableFileService
         if (!ValidationHelper.IsValidEnvironmentVariableInput(name, value))
             return new VariableFileEntry(scope, name, value, VariableFileEntryStatus.Skipped);
 
-        var existing = workspace.GetByName(name);
+        var existing = workspace.GetByNameOrBaseline(name);
 
         if (existing is null)
             return new VariableFileEntry(scope, name, value, VariableFileEntryStatus.New);

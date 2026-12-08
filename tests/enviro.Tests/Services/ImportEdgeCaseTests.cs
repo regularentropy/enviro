@@ -181,4 +181,64 @@ public class ImportEdgeCaseTests : IDisposable
         Assert.Equal(1, outcome.Added);
         Assert.Equal("x=y;z", scope.GetByName("A")!.Path);
     }
+
+    /// <summary>A row OLD=base pending-renamed to NEW=edited, as the workspace holds it.</summary>
+    private static EnvScope RenamedScope()
+    {
+        var scope = new EnvScope(EnvironmentalVariableType.User, new UndoHistory());
+        scope.Replace([Workspace.Row("OLD", "base")]);
+        scope.ApplyEdit(scope.GetByName("OLD")!, "NEW", "edited");
+        return scope;
+    }
+
+    [Fact]
+    public void Compare_marks_the_baseline_value_of_a_pending_rename_as_unchanged()
+    {
+        var env = new EnvService(new UndoHistory());
+        ((EnvScope)env.User).Replace([Workspace.Row("OLD", "base")]);
+        env.User.ApplyEdit(env.User.GetByName("OLD")!, "NEW", "edited");
+
+        var file = new VariableFile { Version = VariableFile.CurrentVersion, User = new() { ["OLD"] = "base" } };
+        var entry = Assert.Single(_service.Compare(file, env, canImportMachine: true));
+
+        // The merge resolves OLD through the rename's baseline and Resets the row (unchanged),
+        // so the review must say Unchanged — not New.
+        Assert.Equal(VariableFileEntryStatus.Unchanged, entry.Status);
+    }
+
+    [Fact]
+    public void Compare_marks_a_non_baseline_value_under_a_pending_renames_baseline_as_overwrites()
+    {
+        var env = new EnvService(new UndoHistory());
+        ((EnvScope)env.User).Replace([Workspace.Row("OLD", "base")]);
+        env.User.ApplyEdit(env.User.GetByName("OLD")!, "NEW", "edited");
+
+        var file = new VariableFile { Version = VariableFile.CurrentVersion, User = new() { ["OLD"] = "other" } };
+        var entry = Assert.Single(_service.Compare(file, env, canImportMachine: true));
+
+        // The merge overwrites the renamed row's value, so the review must say Overwrites
+        // (opt-in) and show the value it replaces — not New (pre-selected).
+        Assert.Equal(VariableFileEntryStatus.Overwrites, entry.Status);
+        Assert.Equal("edited", entry.CurrentValue);
+    }
+
+    [Fact]
+    public void Import_adds_a_later_entry_under_the_name_a_reset_rename_freed()
+    {
+        var scope = RenamedScope();
+
+        var outcome = scope.Import([
+            new KeyValuePair<string, string>("OLD", "base"), // resets the rename; row returns to OLD/base
+            new KeyValuePair<string, string>("NEW", "x"),    // NEW is free again, so this adds a row
+        ]);
+
+        Assert.Equal(1, outcome.Unchanged);
+        Assert.Equal(1, outcome.Added);
+        Assert.Equal(0, outcome.Overwritten);
+        Assert.Equal(2, scope.Rows.Count);
+        Assert.Equal("base", scope.GetByName("OLD")!.Path);
+        Assert.Equal(EnvironmentalVariableState.Unchanged, scope.GetByName("OLD")!.State);
+        Assert.Equal("x", scope.GetByName("NEW")!.Path);
+        Assert.Equal(EnvironmentalVariableState.Added, scope.GetByName("NEW")!.State);
+    }
 }

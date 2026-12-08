@@ -145,6 +145,15 @@ internal interface IEnvScope
     EnvModel? GetByName(string name);
 
     /// <summary>
+    /// Finds the row a name resolves to in an import merge: the last row whose current name
+    /// OR baseline (original) name matches — the same rule <see cref="EnvScope.ImportCore"/>'s name
+    /// index applies, so the review and the merge agree over a pending rename.
+    /// </summary>
+    /// <param name="name">The name to search for, compared case-insensitively.</param>
+    /// <returns>The model if found, null otherwise.</returns>
+    EnvModel? GetByNameOrBaseline(string name);
+
+    /// <summary>
     /// Resets a modified environmental variable to its baseline: the original name and value.
     /// </summary>
     /// <param name="pm">The model to reset.</param>
@@ -659,7 +668,18 @@ internal sealed class EnvScope(EnvironmentalVariableType type, IUndoHistory hist
                         && string.Equals(existing.OriginalPath, value, StringComparison.Ordinal))
                     {
                         if (existing.State != EnvironmentalVariableState.Unchanged)
+                        {
+                            // Reset restores the baseline name; drop the current-name key it frees so a later
+                            // entry under that name resolves fresh instead of hitting this row.
+                            var freedName = existing.Name;
                             Reset(existing);
+                            if (!EnvModel.SameName(freedName, existing.Name)
+                                && byName.TryGetValue(freedName, out var holder)
+                                && ReferenceEquals(holder, existing))
+                                byName.Remove(freedName);
+                            byName[existing.Name] = existing;
+                            byName[existing.OriginalName] = existing;
+                        }
 
                         unchanged++;
                         continue;
@@ -813,6 +833,16 @@ internal sealed class EnvScope(EnvironmentalVariableType type, IUndoHistory hist
     /// <returns>The model if found, null otherwise.</returns>
     public EnvModel? GetByName(string name) =>
         rows.FirstOrDefault(s => EnvModel.SameName(s.Name, name));
+
+    /// <summary>
+    /// Finds the row a name resolves to in an import merge: the last row whose current name
+    /// OR baseline (original) name matches — the same rule <see cref="ImportCore"/>'s name
+    /// index applies, so the review and the merge agree over a pending rename.
+    /// </summary>
+    /// <param name="name">The name to search for, compared case-insensitively.</param>
+    /// <returns>The model if found, null otherwise.</returns>
+    public EnvModel? GetByNameOrBaseline(string name) =>
+        rows.LastOrDefault(r => EnvModel.SameName(r.Name, name) || EnvModel.SameName(r.OriginalName, name));
 
     /// <summary>
     /// Resets a modified environmental variable to its baseline: the original name and value.

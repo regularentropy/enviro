@@ -924,12 +924,31 @@ internal sealed class EnvScope(EnvironmentalVariableType type, IUndoHistory hist
     /// <param name="direction">Ascending or descending.</param>
     public void Sort(string propertyName, ListSortDirection direction)
     {
-        var property = typeof(EnvModel).GetProperty(propertyName);
-
-        var sortedRows = direction == ListSortDirection.Ascending
-            ? rows.OrderBy(m => property?.GetValue(m)).ToList()
-            : rows.OrderByDescending(m => property?.GetValue(m)).ToList();
+        var sortedRows = (propertyName, direction) switch
+        {
+            (nameof(EnvModel.Name), ListSortDirection.Ascending) => rows.OrderBy(m => m.Name).ToList(),
+            (nameof(EnvModel.Name), ListSortDirection.Descending) => rows.OrderByDescending(m => m.Name).ToList(),
+            (nameof(EnvModel.Path), ListSortDirection.Ascending) => rows.OrderBy(m => m.Path).ToList(),
+            (nameof(EnvModel.Path), ListSortDirection.Descending) => rows.OrderByDescending(m => m.Path).ToList(),
+            _ => SortByReflection(propertyName, direction)
+        };
 
         Refill(sortedRows);
+    }
+
+    /// <summary>
+    /// The reflection fallback for property names outside Name and Path; an unknown or null
+    /// property keeps the historical behavior (no ordering change, no throw).
+    /// </summary>
+    /// <param name="propertyName">The model property to order by.</param>
+    /// <param name="direction">Ascending or descending.</param>
+    /// <returns>The sorted copy of the rows.</returns>
+    private List<EnvModel> SortByReflection(string propertyName, ListSortDirection direction)
+    {
+        var property = typeof(EnvModel).GetProperty(propertyName);
+
+        return direction == ListSortDirection.Ascending
+            ? rows.OrderBy(m => property?.GetValue(m)).ToList()
+            : rows.OrderByDescending(m => property?.GetValue(m)).ToList();
     }
 }

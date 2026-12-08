@@ -72,6 +72,7 @@ internal interface IEnvService
 /// </summary>
 internal sealed class EnvService : IEnvService
 {
+    private readonly Func<EnvironmentVariableTarget, System.Collections.IDictionary> readVariables;
     private readonly IUndoHistory _undoHistory;
     private readonly EnvScope user;
     private readonly EnvScope machine;
@@ -81,8 +82,9 @@ internal sealed class EnvService : IEnvService
     /// Loads all environmental variables from the system.
     /// </summary>
     /// <param name="undoHistory">The history every workspace mutation is recorded on.</param>
-    public EnvService(IUndoHistory undoHistory)
+    public EnvService(IUndoHistory undoHistory, Func<EnvironmentVariableTarget, System.Collections.IDictionary>? readVariables = null)
     {
+        this.readVariables = readVariables ?? Environment.GetEnvironmentVariables;
         _undoHistory = undoHistory;
         user = new EnvScope(EnvironmentalVariableType.User, undoHistory);
         machine = new EnvScope(EnvironmentalVariableType.Machine, undoHistory);
@@ -206,11 +208,11 @@ internal sealed class EnvService : IEnvService
     /// Reads environmental variables from the specified target into a fresh, name-ordered list.
     /// </summary>
     /// <param name="target">The environment variable target (User or Machine).</param>
-    private static List<EnvModel> LoadVariables(EnvironmentVariableTarget target)
+    private List<EnvModel> LoadVariables(EnvironmentVariableTarget target)
     {
         var variables = new List<EnvModel>();
 
-        foreach (System.Collections.DictionaryEntry de in Environment.GetEnvironmentVariables(target))
+        foreach (System.Collections.DictionaryEntry de in readVariables(target))
         {
             var name = de.Key?.ToString() ?? string.Empty;
             var path = de.Value?.ToString() ?? string.Empty;
@@ -224,6 +226,6 @@ internal sealed class EnvService : IEnvService
             });
         }
 
-        return [.. variables.OrderBy(v => v.Name)];
+        return [.. variables.OrderBy(v => v.Name, StringComparer.OrdinalIgnoreCase)];
     }
 }

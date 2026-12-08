@@ -50,10 +50,10 @@ internal interface ICorruptedPathService
     bool IsCorrupted(string value);
 
     /// <summary>
-    /// Requests a scan of one scope on a worker thread. A burst of requests collapses into one
-    /// scan, a new request cancels the previous scan of the same scope, and the verdicts are
-    /// applied only where the reviewed row still holds the scanned value. No-op while validation
-    /// is turned off.
+    /// Requests a scan of one scope. A burst of requests collapses into one scan: the rows are
+    /// snapshotted on the requesting thread only after the quiet period, a new request cancels the
+    /// previous scan of the same scope, and the verdicts are applied only where the reviewed row
+    /// still holds the scanned value. No-op while validation is turned off.
     /// </summary>
     /// <param name="scope">The scope whose rows should be reviewed.</param>
     void RequestScan(IEnvScope scope);
@@ -132,10 +132,6 @@ internal sealed class CorruptedPathService : ICorruptedPathService
         if (!_config.Config.EnableCorruptedValidation)
             return;
 
-        // Snapshot on the caller's thread: the worker only sees values, never the live rows.
-        List<(EnvModel Row, string Value)> snapshot =
-            [.. scope.Rows.OfType<EnvModel>().Select(row => (Row: row, Value: row.Path))];
-
         var post = CreateMarshaller();
 
         if (post is null)
@@ -150,7 +146,7 @@ internal sealed class CorruptedPathService : ICorruptedPathService
         var cancellation = new CancellationTokenSource();
         _pending[scope] = cancellation;
 
-        _ = ScanAsync(scope, snapshot, post, cancellation.Token);
+        _ = ScanAsync(scope, post, cancellation.Token);
     }
 
     /// <inheritdoc />
@@ -183,13 +179,60 @@ internal sealed class CorruptedPathService : ICorruptedPathService
     }
 
     /// <summary>
-    /// Debounces and scans off the calling thread, then posts the verdicts back.
+    /// Debounces on a worker thread, then posts the scan to the requesting thread: the snapshot of
+    /// the rows is taken there, after the quiet period, so a burst of requests collapses into one
+    /// read of the live rows instead of one per request.
     /// </summary>
     /// <param name="scope">The scope the rows belong to.</param>
-    /// <param name="snapshot">The rows and values as they were when the scan was requested.</param>
-    /// <param name="post">Marshals the result to the requesting thread.</param>
+    /// <param name="post">Marshals the scan and the result to the requesting thread.</param>
     /// <param name="cancellation">Cancelled by a newer request, the toggle or the closing window.</param>
     private async Task ScanAsync(
+        IEnvScope scope,
+        Action<Action> post,
+        CancellationToken cancellation)
+    {
+        try
+        {
+            await Task.Delay(DebounceMilliseconds, cancellation).ConfigureAwait(false);
+
+            post(() =>
+            {
+                try
+                {
+                    if (cancellation.IsCancellationRequested)
+                        return;
+
+                    // Snapshot on the requesting thread, after the debounce: the worker only sees
+                    // values, never the live rows.
+                    List<(EnvModel Row, string Value)> snapshot =
+                        [.. scope.Rows.OfType<EnvModel>().Select(row => (Row: row, Value: row.Path))];
+
+                    _ = ComputeAndApplyAsync(scope, snapshot, post, cancellation);
+                }
+                catch (Exception ex)
+                {
+                    _log.Error("Corrupted-path scan failed.", ex);
+                }
+            });
+        }
+        catch (OperationCanceledException)
+        {
+            // A newer request, the disabled option or the closing window superseded this scan.
+        }
+        catch (Exception ex)
+        {
+            _log.Error("Corrupted-path scan failed.", ex);
+        }
+    }
+
+    /// <summary>
+    /// Computes the verdicts for one snapshot off the requesting thread, then posts the apply back.
+    /// </summary>
+    /// <param name="scope">The scope the rows belong to.</param>
+    /// <param name="snapshot">The rows and values as they were after the debounce.</param>
+    /// <param name="post">Marshals the result to the requesting thread.</param>
+    /// <param name="cancellation">Cancelled by a newer request, the toggle or the closing window.</param>
+    private async Task ComputeAndApplyAsync(
         IEnvScope scope,
         List<(EnvModel Row, string Value)> snapshot,
         Action<Action> post,
@@ -197,14 +240,9 @@ internal sealed class CorruptedPathService : ICorruptedPathService
     {
         try
         {
-            var verdicts = await Task.Run(async () =>
-            {
-                await Task.Delay(DebounceMilliseconds, cancellation).ConfigureAwait(false);
-
-                return snapshot
-                    .Select(entry => (entry.Row, entry.Value, Corrupted: IsCorrupted(entry.Value)))
-                    .ToList();
-            }, cancellation).ConfigureAwait(false);
+            var verdicts = await Task.Run(() => snapshot
+                .Select(entry => (entry.Row, entry.Value, Corrupted: IsCorrupted(entry.Value)))
+                .ToList(), cancellation).ConfigureAwait(false);
 
             post(() => Apply(scope, verdicts, cancellation));
         }

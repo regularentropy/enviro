@@ -275,6 +275,18 @@ public class EnvScopeTests
     }
 
     [Fact]
+    public void Sort_by_path_orders_rows_both_directions()
+    {
+        var scope = ScopeWith(Row("A", "z"), Row("B", "a"), Row("C", "m"));
+
+        scope.Sort(nameof(EnvModel.Path), ListSortDirection.Ascending);
+        Assert.Equal(["B", "C", "A"], scope.Rows.Cast<EnvModel>().Select(r => r.Name).ToArray());
+
+        scope.Sort(nameof(EnvModel.Path), ListSortDirection.Descending);
+        Assert.Equal(["A", "C", "B"], scope.Rows.Cast<EnvModel>().Select(r => r.Name).ToArray());
+    }
+
+    [Fact]
     public void Import_reports_added_overwritten_unchanged_and_skipped()
     {
         var scope = ScopeWith(Row("KEEP", "same"), Row("CHANGE", "old"));

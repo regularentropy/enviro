@@ -19,6 +19,10 @@ internal partial class PathEntriesControl : UserControl
 
     private bool _suppressChange;
 
+    // Per-session verdict cache so identical segments are statted once; cleared when a new value
+    // is loaded.
+    private readonly Dictionary<string, PathSegmentState> _segmentVerdicts = new(StringComparer.Ordinal);
+
     /// <summary>Segments of the live registry value while the variable is drifted; null when it is not.</summary>
     private HashSet<string>? _liveSegments;
 
@@ -137,6 +141,7 @@ internal partial class PathEntriesControl : UserControl
     /// <param name="value">The <c>;</c>-separated value to load.</param>
     public void LoadValue(string value)
     {
+        _segmentVerdicts.Clear();
         _undo.Clear();
         _redo.Clear();
         _pendingEdit = null;
@@ -299,6 +304,22 @@ internal partial class PathEntriesControl : UserControl
     }
 
     /// <summary>
+    /// Returns the cached validation verdict for a segment, running <see cref="ICorruptedPathService.ValidateSegment"/>
+    /// only when the segment is not statted yet.
+    /// </summary>
+    /// <param name="value">The segment value to validate.</param>
+    /// <returns>The cached verdict for the segment.</returns>
+    private PathSegmentState VerdictOf(string value)
+    {
+        if (_segmentVerdicts.TryGetValue(value, out var verdict))
+            return verdict;
+
+        verdict = _corruption?.ValidateSegment(value) ?? PathSegmentState.NotPath;
+        _segmentVerdicts[value] = verdict;
+        return verdict;
+    }
+
+    /// <summary>
     /// Recomputes the existence indicator for one row.
     /// </summary>
     /// <param name="rowIndex">The row whose value changed.</param>
@@ -310,7 +331,7 @@ internal partial class PathEntriesControl : UserControl
         var row = segmentsGrid.Rows[rowIndex];
         var value = row.Cells[valueColumn.Index].Value?.ToString() ?? string.Empty;
         var cell = row.Cells[existenceColumn.Index];
-        var verdict = _corruption?.ValidateSegment(value) ?? PathSegmentState.NotPath;
+        var verdict = VerdictOf(value);
 
         switch (verdict)
         {
@@ -559,7 +580,7 @@ internal partial class PathEntriesControl : UserControl
 
         var value = segmentsGrid.CurrentRow?.Cells[valueColumn.Index].Value?.ToString()?.Trim();
 
-        if (string.IsNullOrWhiteSpace(value) || _corruption?.ValidateSegment(value) != PathSegmentState.Exists)
+        if (string.IsNullOrWhiteSpace(value) || VerdictOf(value) != PathSegmentState.Exists)
             return false;
 
         target = Environment.ExpandEnvironmentVariables(value);

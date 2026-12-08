@@ -20,6 +20,22 @@ public class EnvServiceTests
     }
 
     [Fact]
+    public void Load_orders_names_ordinally_ignoring_case()
+    {
+        var history = new UndoHistory();
+        var userVars = new System.Collections.Specialized.OrderedDictionary
+        {
+            ["A"] = "1", // OrdinalIgnoreCase treats "A" and "a" as equal keys, so the stable
+            ["a"] = "2", // OrderBy keeps the insertion order — the culture sort would swap them.
+        };
+        var service = new EnvService(
+            history,
+            target => target == EnvironmentVariableTarget.User ? userVars : new System.Collections.Specialized.OrderedDictionary());
+
+        Assert.Equal(["A", "a"], service.User.Rows.Cast<EnvModel>().Select(r => r.Name).ToArray());
+    }
+
+    [Fact]
     public void GetScope_maps_types_and_throws_on_unknown()
     {
         var service = NewService(out _);

@@ -150,6 +150,9 @@ internal sealed class EnvGridFactory : IEnvGridFactory
 
         grid.AutoGenerateColumns = false;
 
+        // The indicator column is first in the array below, and the column order is fixed
+        // (AllowUserToOrderColumns stays false), so its index is 0 for the grid's lifetime.
+        const int indicatorColumnIndex = 0;
         grid.Columns.AddRange([
             new DataGridViewTextBoxColumn()
             {
@@ -242,7 +245,7 @@ internal sealed class EnvGridFactory : IEnvGridFactory
                 return;
             }
 
-            if (e.ColumnIndex >= 0 && grid.Columns[e.ColumnIndex].Name == StateIndicatorColumnName)
+            if (e.ColumnIndex == indicatorColumnIndex)
             {
                 ShowToolTip(DescribeState(model));
                 return;
@@ -251,8 +254,7 @@ internal sealed class EnvGridFactory : IEnvGridFactory
             if (e.ColumnIndex >= 0 && grid.Columns[e.ColumnIndex].Name is "NameText" or "PathText")
             {
                 var text = grid.Columns[e.ColumnIndex].Name == "NameText" ? model.Name : model.Path;
-                using var g = grid.CreateGraphics();
-                ShowToolTip(g.MeasureString(text, grid.Font).Width > grid.Columns[e.ColumnIndex].Width - 8
+                ShowToolTip(TextRenderer.MeasureText(text, grid.Font).Width > grid.Columns[e.ColumnIndex].Width - 8
                     ? text
                     : string.Empty);
                 return;
@@ -320,7 +322,7 @@ internal sealed class EnvGridFactory : IEnvGridFactory
                 GridStyleHelper.ApplyStateFormatting(e, pm, grid.Font);
 
                 // The indicator column is unbound: render the state glyph from the model.
-                if (grid.Columns[e.ColumnIndex].Name == StateIndicatorColumnName)
+                if (e.ColumnIndex == indicatorColumnIndex)
                 {
                     e.Value = GridStyleHelper.GetStateIndicator(pm);
                     e.FormattingApplied = true;

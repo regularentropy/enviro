@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using enviro.Models;
 using enviro.Services;
 using enviro.Static;
@@ -145,7 +146,74 @@ public class CorruptedPathServiceTests
 
         await Task.Delay(600, TestContext.Current.CancellationToken);
 
-        Assert.False(row.IsCorrupted); // the scanned value no longer matches the row
+        Assert.False(row.IsCorrupted); // the post-debounce snapshot sees the new (valid) value
+    }
+
+    /// <summary>
+    /// A scope that counts how often its <see cref="IEnvScope.Rows"/> list was read, so a test can
+    /// assert that a burst of scan requests does not read the rows once per request.
+    /// </summary>
+    private sealed class CountingScope : IEnvScope
+    {
+        private readonly BindingList<EnvModel> _rows = [];
+
+        public int RowReads;
+
+        public EnvironmentalVariableType Type => EnvironmentalVariableType.User;
+
+        public IBindingList Rows
+        {
+            get
+            {
+                RowReads++;
+                return _rows;
+            }
+        }
+
+        public void AddRow(EnvModel row) => _rows.Add(row);
+
+        public void Add(EnvModel pm) => throw new NotSupportedException();
+        public void AddExternal(IReadOnlyList<EnvModel> rows) => throw new NotSupportedException();
+        public void BatchOverlayWrites(Func<bool> writes) => throw new NotSupportedException();
+        public void Update(EnvModel model, string newValue) => throw new NotSupportedException();
+        public UpsertOutcome Upsert(string name, string value, bool overwrite) => throw new NotSupportedException();
+        public ImportOutcome Import(IReadOnlyList<KeyValuePair<string, string>> entries) => throw new NotSupportedException();
+        public (EnvModel? Model, string? Rejection) ApplyEdit(EnvModel model, string newName, string newValue) => throw new NotSupportedException();
+        public void Delete(EnvModel pm) => throw new NotSupportedException();
+        public bool Contains(string name) => throw new NotSupportedException();
+        public EnvModel? GetByName(string name) => throw new NotSupportedException();
+        public void Reset(EnvModel pm) => throw new NotSupportedException();
+        public void Restore(EnvModel pm) => throw new NotSupportedException();
+        public void MarkApplied(EnvModel model, EnvironmentalVariableState appliedState) => throw new NotSupportedException();
+        public void AcceptDrift(EnvModel pm) => throw new NotSupportedException();
+        public void Sort(string propertyName, ListSortDirection direction) => throw new NotSupportedException();
+    }
+
+    [Fact]
+    public async Task Burst_of_requests_takes_one_snapshot_after_the_debounce()
+    {
+        using var ui = UiContext.Install();
+        var scope = new CountingScope();
+        var row = new EnvModel
+        {
+            Name = "ENVIRO_TEST_BAD",
+            OriginalName = "ENVIRO_TEST_BAD",
+            Path = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N")),
+            OriginalPath = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N")),
+            State = EnvironmentalVariableState.Unchanged,
+        };
+        scope.AddRow(row);
+        var svc = new CorruptedPathService(new EnvService(new UndoHistory()), new FakeConfig(true), new FakeLog());
+
+        for (var i = 0; i < 100; i++)
+            svc.RequestScan(scope);
+
+        var deadline = DateTime.UtcNow.AddSeconds(5);
+        while (!row.IsCorrupted && DateTime.UtcNow < deadline)
+            await Task.Delay(25, TestContext.Current.CancellationToken);
+
+        Assert.True(row.IsCorrupted);
+        Assert.True(scope.RowReads < 10, $"Expected few row reads, got {scope.RowReads}.");
     }
 
     [Fact]

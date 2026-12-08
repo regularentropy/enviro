@@ -82,15 +82,14 @@ internal static class ThemePalette
     /// The palette of the mode the process started in. The colour mode cannot change without a
     /// restart, so the choice is stable for the lifetime of the window.
     /// </summary>
-    private static Palette Active
+    private static readonly Lazy<Palette> ActiveCache = new(() =>
     {
-        get
-        {
 #pragma warning disable WFO5001 // The colour-mode API is still experimental.
-            return Application.IsDarkModeEnabled ? Dark : Light;
+        return Application.IsDarkModeEnabled ? Dark : Light;
 #pragma warning restore WFO5001
-        }
-    }
+    });
+
+    private static Palette Active => ActiveCache.Value;
 
     /// <summary>
     /// The background of the empty area of a grid.

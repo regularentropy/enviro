@@ -15,6 +15,9 @@ internal partial class AboutForm : Form
         // The logo ships as black ink; recolour it for the active palette so it does not vanish on
         // a dark window.
         appIcon.Image = ThemeArtwork.Tint(Properties.Resources.pen_square_svgrepo_com);
+        // PictureBox.Dispose does not dispose its Image, so dispose the tinted copy (this form
+        // owns it) when the form closes; the source resource itself stays a shared cached asset.
+        FormClosed += (_, _) => appIcon.Image?.Dispose();
 
         // The system link colours are dark; the dark palette supplies light ones so the footer
         // links stay readable.

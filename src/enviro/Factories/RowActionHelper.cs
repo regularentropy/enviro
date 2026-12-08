@@ -43,7 +43,9 @@ internal static class RowActionHelper
     }
 
     /// <summary>
-    /// Opens the edit dialog for the grid's current row.
+    /// Opens the edit dialog for the grid's single selected row, falling back to the current row
+    /// when the selection is not exactly one row. The double-click and context-menu paths collapse
+    /// selection to the clicked row, so they are unchanged.
     /// </summary>
     /// <param name="grid">The grid that holds the row and determines the scope.</param>
     /// <param name="env">The store that owns the scopes.</param>
@@ -53,7 +55,8 @@ internal static class RowActionHelper
         if (!TryGetMutableScope(grid, env, out var scope))
             return;
 
-        var model = ControlHelper.GetCurrentModel(grid);
+        var selected = ControlHelper.GetSelectedModels(grid);
+        var model = selected.Count == 1 ? selected[0] : ControlHelper.GetCurrentModel(grid);
 
         if (model is not null)
         {

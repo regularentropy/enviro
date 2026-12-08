@@ -22,8 +22,10 @@ internal static class AtomicFile
     /// <summary>
     /// Writes a file atomically: the text goes to a per-write temporary file next to the target
     /// (a unique name, so two instances saving at once never move each other's content) and is
-    /// then moved over the target, so a failed write leaves the previous file intact. A failed
-    /// write's orphaned temporary file is removed best-effort.
+    /// then moved over the target, so a failed write leaves the previous file intact. The write
+    /// goes through with <c>WriteThrough</c> and a flush-to-disk, so the temporary file's content
+    /// is on the storage device before the move, not still in the OS cache. A failed write's
+    /// orphaned temporary file is removed best-effort.
     /// </summary>
     /// <param name="path">The file to write.</param>
     /// <param name="text">The text to write.</param>
@@ -33,7 +35,16 @@ internal static class AtomicFile
         var tempPath = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
         {
-            File.WriteAllText(tempPath, text, encoding ?? new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+            var enc = encoding ?? new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
+            var preamble = enc.GetPreamble();
+            var bytes = new byte[preamble.Length + enc.GetByteCount(text)];
+            preamble.CopyTo(bytes, 0);
+            enc.GetBytes(text, bytes.AsSpan(preamble.Length));
+            using (var stream = new FileStream(tempPath, FileMode.Create, FileAccess.Write, FileShare.None, bufferSize: 4096, FileOptions.WriteThrough))
+            {
+                stream.Write(bytes, 0, bytes.Length);
+                stream.Flush(flushToDisk: true);
+            }
             File.Move(tempPath, path, overwrite: true);
         }
         catch

@@ -36,7 +36,7 @@ internal partial class MainForm
         if (reg && !path.EndsWith(".reg", StringComparison.OrdinalIgnoreCase))
             path += ".reg";
 
-        if (!reg && Path.GetExtension(path).Length == 0)
+        if (!reg && !path.EndsWith(".json", StringComparison.OrdinalIgnoreCase))
             path += ".json";
 
         // The dialog's overwrite prompt checked the typed name, not the final one with the forced

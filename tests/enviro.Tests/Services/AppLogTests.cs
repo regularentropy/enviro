@@ -116,6 +116,23 @@ public class AppLogTests : IDisposable
     }
 
     [Fact]
+    public void A_locked_log_file_never_gets_truncated_by_the_append_fallback()
+    {
+        // Simulate a transient append failure: an external writer holds the file with no
+        // sharing, so the log's append cannot open it. The fallback must not rewrite the
+        // file (that would truncate it), only retry the append and drop the entry otherwise.
+        Directory.CreateDirectory(Path.GetDirectoryName(_file)!);
+        File.WriteAllText(_file, "original entries" + Environment.NewLine);
+        using (new FileStream(_file, FileMode.Open, FileAccess.Write, FileShare.None))
+        {
+            _log.Info("held off");
+            _log.Error("held off too");
+        }
+
+        Assert.Equal("original entries" + Environment.NewLine, File.ReadAllText(_file));
+    }
+
+    [Fact]
     public void Secrets_and_user_paths_in_an_exception_never_reach_the_file()
     {
         var profile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);

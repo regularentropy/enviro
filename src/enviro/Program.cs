@@ -14,13 +14,14 @@ namespace enviro
         [STAThread]
         public static void Main()
         {
-            // Velopack bootstrap first: handles Update.exe-launched args and satisfies the
-            // packager's check that this call exists in the entry point. With no hooks it
-            // just processes Velopack command-line args and returns.
-            VelopackApp.Build().Run();
-
-            // Loader hardening next: nothing may load a library before the search order is restricted.
+            // Loader hardening first (its contract: first statement of Main): nothing may load
+            // a library before the search order is restricted.
             SafeDllLoading.Apply();
+
+            // Velopack bootstrap right after, still before any DI/UI: handles Update.exe-launched
+            // args and satisfies the packager's check that this call exists in the entry point.
+            // With no hooks it just processes Velopack command-line args and returns.
+            VelopackApp.Build().Run();
 
             Application.SetHighDpiMode(HighDpiMode.SystemAware);
             Application.EnableVisualStyles();

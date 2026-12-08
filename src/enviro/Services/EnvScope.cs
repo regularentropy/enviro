@@ -864,6 +864,8 @@ internal sealed class EnvScope(EnvironmentalVariableType type, IUndoHistory hist
             pm.Path = live;
             pm.OriginalPath = live;
             pm.State = EnvironmentalVariableState.Unchanged;
+            // The variable provably exists live again, so the applied-deletion fact is stale.
+            _appliedDeleted.Remove(pm);
         }
         else
         {

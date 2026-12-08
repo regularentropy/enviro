@@ -264,7 +264,11 @@ internal sealed class EnvGridFactory : IEnvGridFactory
                 // Clicking the empty area offers Create, or nothing on a read-only scope.
                 if (hit.RowIndex < 0)
                 {
-                    cf.CreateForEmptyArea(grid)?.Show(grid, e.Location);
+                    if (cf.CreateForEmptyArea(grid) is { } emptyMenu)
+                    {
+                        emptyMenu.Closed += (_, _) => emptyMenu.Dispose();
+                        emptyMenu.Show(grid, e.Location);
+                    }
                     return;
                 }
 
@@ -283,6 +287,7 @@ internal sealed class EnvGridFactory : IEnvGridFactory
                     return;
 
                 var cms = cf.CreateForRow(grid, model);
+                cms.Closed += (_, _) => cms.Dispose();
                 cms.Show(grid, e.Location);
             }
         };

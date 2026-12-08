@@ -218,7 +218,8 @@ internal partial class PathEntriesControl : UserControl
                     break;
 
                 case SegmentDeltaKind.Move:
-                    SwapRows(delta.Index, delta.Target);
+                    if (forward) MoveRows(delta.Index, delta.Target);
+                    else MoveRows(delta.Target, delta.Index);
                     break;
 
                 case SegmentDeltaKind.Edit:
@@ -257,16 +258,16 @@ internal partial class PathEntriesControl : UserControl
         SelectRow(Math.Min(index, segmentsGrid.Rows.Count - 1));
     }
 
-    private void SwapRows(int a, int b)
+    private void MoveRows(int from, int to)
     {
-        var moving = segmentsGrid.Rows[a].Cells[valueColumn.Index].Value;
-        segmentsGrid.Rows[a].Cells[valueColumn.Index].Value = segmentsGrid.Rows[b].Cells[valueColumn.Index].Value;
-        segmentsGrid.Rows[b].Cells[valueColumn.Index].Value = moving;
+        var moving = segmentsGrid.Rows[from].Cells[valueColumn.Index].Value;
+        segmentsGrid.Rows.RemoveAt(from);
+        segmentsGrid.Rows.Insert(to, moving ?? string.Empty, string.Empty);
 
-        UpdateExistence(a);
-        UpdateExistence(b);
+        for (var i = Math.Min(from, to); i <= Math.Max(from, to); i++)
+            UpdateExistence(i);
 
-        SelectRow(b);
+        SelectRow(to);
     }
 
     private void SetValue(int index, string? value)
@@ -391,7 +392,7 @@ internal partial class PathEntriesControl : UserControl
     /// </summary>
     private void AddButtonClicked(object? sender, EventArgs e)
     {
-        var dialog = new CommonOpenFileDialog
+        using var dialog = new CommonOpenFileDialog
         {
             IsFolderPicker = true,
             Multiselect = false
@@ -505,7 +506,7 @@ internal partial class PathEntriesControl : UserControl
     /// selected. Equal or out-of-bounds indexes are a no-op.
     /// </summary>
     /// <param name="from">The row to move.</param>
-    /// <param name="to">The row to swap it with (the new position).</param>
+    /// <param name="to">The row's new position (remove-and-insert move).</param>
     private void MoveRow(int from, int to)
     {
         if (from < 0 || to < 0 || from == to
@@ -513,7 +514,7 @@ internal partial class PathEntriesControl : UserControl
             return;
 
         Push(new(SegmentDeltaKind.Move, from, to, null, null));
-        SwapRows(from, to);
+        MoveRows(from, to);
         NotifyValueChanged();
     }
 

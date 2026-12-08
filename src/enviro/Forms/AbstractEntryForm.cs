@@ -105,7 +105,7 @@ internal abstract partial class AbstractEntryForm : Form
     /// <param name="isFolder">True to pick folders, false to pick a file.</param>
     private void Browse(bool isFolder)
     {
-        var dialog = new CommonOpenFileDialog
+        using var dialog = new CommonOpenFileDialog
         {
             IsFolderPicker = isFolder,
             AllowNonFileSystemItems = true,

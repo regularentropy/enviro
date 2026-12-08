@@ -142,19 +142,18 @@ internal sealed class AppLog : IAppLog
     }
 
     /// <summary>
-    /// Appends the entry, falling back to rewriting the file when the append itself fails.
+    /// Appends the entry, retrying once when the append itself fails. A retry that also fails
+    /// drops the entry: rewriting the file would truncate the whole log over one transient
+    /// failure, which is never worth it. Never throws to the caller.
     /// </summary>
     private void Append(string entry)
     {
-        try
-        {
-            File.AppendAllText(FilePath, entry);
-        }
-        catch (Exception)
+        for (var attempt = 0; attempt < 2; attempt++)
         {
             try
             {
-                File.WriteAllText(FilePath, entry);
+                File.AppendAllText(FilePath, entry);
+                return;
             }
             catch (Exception)
             {

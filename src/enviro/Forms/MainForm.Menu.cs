@@ -177,7 +177,7 @@ internal partial class MainForm
 
     private void AboutButtonClicked(object sender, EventArgs e)
     {
-        var form = _aboutFormFactory();
+        using var form = _aboutFormFactory();
         form.ShowDialog(this);
     }
 

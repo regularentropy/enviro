@@ -65,6 +65,36 @@ public class LogRedactorTests
     }
 
     [Fact]
+    public void Bearer_scheme_and_token_are_both_masked()
+    {
+        var redacted = LogRedactor.Redact("Authorization: Bearer abc123");
+
+        Assert.DoesNotContain("abc123", redacted);
+        Assert.Contains("Authorization", redacted);
+        Assert.Contains("***", redacted);
+    }
+
+    [Fact]
+    public void Multi_word_quoted_secret_is_fully_masked()
+    {
+        var redacted = LogRedactor.Redact("\"password\": \"two words secret\"");
+
+        Assert.DoesNotContain("two", redacted);
+        Assert.DoesNotContain("words", redacted);
+        Assert.DoesNotContain("secret", redacted);
+        Assert.Contains("\"password\": \"***\"", redacted);
+    }
+
+    [Fact]
+    public void Bare_single_word_value_still_masks_to_three_stars()
+    {
+        var redacted = LogRedactor.Redact("token=abc");
+
+        Assert.Contains("token=***", redacted);
+        Assert.DoesNotContain("abc", redacted);
+    }
+
+    [Fact]
     public void Control_characters_are_escaped()
     {
         Assert.Contains("a\\u000d\\u000b", LogRedactor.Redact("a\r\u000b"));

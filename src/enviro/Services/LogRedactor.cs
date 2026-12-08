@@ -23,10 +23,11 @@ internal static class LogRedactor
     /// <summary>
     /// "key=value" / "key": "value" pairs whose key is sensitive. The key stays readable,
     /// the value becomes <c>***</c>. Covers both <c>password=hunter2</c> and JSON-style
-    /// <c>"api_key": "sk-..."</c>.
+    /// <c>"api_key": "sk-..."</c>, quoted multi-word values, and auth scheme + token
+    /// (e.g. <c>Authorization: Bearer abc123</c> masks scheme and token together).
     /// </summary>
     private static readonly Regex SensitivePairRegex = new(
-        @"(?<q1>[""']?)(?<key>\b(?:pass(?:word|wd)?|pwd|secret|token|api[-_]?key|access[-_]?key|auth(?:orization)?|credentials?|client[-_]?secret|private[-_]?key)\b)(?<q2>[""']?)(?<sep>\s*[=:]\s*)(?<q3>[""']?)(?<val>[^""'\s,;&}]+)",
+        @"(?<q1>[""']?)(?<key>\b(?:pass(?:word|wd)?|pwd|secret|token|api[-_]?key|access[-_]?key|auth(?:orization)?|credentials?|client[-_]?secret|private[-_]?key)\b)(?<q2>[""']?)(?<sep>\s*[=:]\s*)(?<val>""[^""]*""|'[^']*'|(?:Bearer|Basic|Digest|Token)\s+[^""'\s,;&}]+|[^""'\s,;&}]+)",
         RegexOptions.IgnoreCase | RegexOptions.Compiled | RegexOptions.ExplicitCapture);
 
     /// <summary>
@@ -67,8 +68,12 @@ internal static class LogRedactor
             s = s.Replace(path, placeholder, StringComparison.OrdinalIgnoreCase);
 
         s = SensitivePairRegex.Replace(s, m =>
-            m.Groups["q1"].Value + m.Groups["key"].Value + m.Groups["q2"].Value +
-            m.Groups["sep"].Value + m.Groups["q3"].Value + "***");
+        {
+            var val = m.Groups["val"].Value;
+            var masked = val.Length > 0 && val[0] is '"' or '\'' ? $"{val[0]}***{val[0]}" : "***";
+            return m.Groups["q1"].Value + m.Groups["key"].Value + m.Groups["q2"].Value +
+                   m.Groups["sep"].Value + masked;
+        });
 
         s = UrlQueryRegex.Replace(s, m => m.Groups["pre"].Value + "?<redacted>");
 

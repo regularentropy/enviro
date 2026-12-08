@@ -285,6 +285,47 @@ public class RegFileServiceTests : IDisposable
         Assert.Single(_log.Entries);
     }
 
+    [Theory]
+    [InlineData("41,00,42")]      // odd byte count: not a whole number of UTF-16LE code units
+    [InlineData("4,0")]           // one-digit tokens are not how regedit renders hex(2)
+    [InlineData("0041,0000")]     // four-digit tokens are hex(4)/hex(b) form, not hex(2)
+    public void Read_refuses_malformed_hex2_bodies(string body)
+    {
+        var path = TempFile("malformed-hex2.reg");
+        File.WriteAllText(
+            path,
+            "Windows Registry Editor Version 5.00\r\n"
+            + "\r\n"
+            + $"[HKEY_CURRENT_USER\\Environment]\r\n"
+            + $"\"BAD\"=hex(2):{body}\r\n");
+
+        var (file, error) = _service.Read(path);
+
+        Assert.Null(error);
+        Assert.NotNull(file);
+        // An all-malformed User section yields no dictionary at all; either way "BAD" is absent.
+        Assert.True(file.User is null || !file.User.ContainsKey("BAD"));
+        Assert.Single(_log.Entries);
+        Assert.Contains("malformed hex(2)", _log.Entries[0]);
+    }
+
+    [Fact]
+    public void Read_still_decodes_a_well_formed_hex2_body()
+    {
+        var path = TempFile("valid-hex2.reg");
+        File.WriteAllText(
+            path,
+            "Windows Registry Editor Version 5.00\r\n"
+            + "\r\n"
+            + "[HKEY_CURRENT_USER\\Environment]\r\n"
+            + "\"AB\"=hex(2):41,00,42,00\r\n");
+
+        var (file, error) = _service.Read(path);
+
+        Assert.Null(error);
+        Assert.Equal("AB", file!.User!["AB"]);
+    }
+
     [Fact]
     public void Read_never_logs_the_content_of_an_unrecognised_line()
     {

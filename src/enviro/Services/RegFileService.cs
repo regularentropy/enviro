@@ -269,10 +269,11 @@ internal sealed class RegFileService(IAppLog log, IVariableFileService variableF
 
     /// <summary>
     /// Decodes one hex(2) line: the body after the marker, decoded as UTF-16LE with one trailing
-    /// NUL character trimmed.
+    /// NUL character trimmed. The body must be exactly how regedit renders hex(2): one 2-digit
+    /// hex byte per token, and an even total byte count (whole UTF-16LE code units).
     /// </summary>
     /// <param name="body">The byte list as regedit holds it, e.g. "25,00,50,00".</param>
-    /// <returns>The value, or null when a byte cannot be parsed.</returns>
+    /// <returns>The value, or null when the body is malformed or a byte cannot be parsed.</returns>
     private static string? DecodeHex2(string body)
     {
         var bytes = new List<byte>();
@@ -281,13 +282,17 @@ internal sealed class RegFileService(IAppLog log, IVariableFileService variableF
         {
             var pair = token.Trim();
 
-            if (pair.Length is 0 or > 4
+            if (pair.Length != 2
                 || !int.TryParse(pair, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var value)
                 || value is < 0 or > 255)
                 return null;
 
             bytes.Add((byte)value);
         }
+
+        // An odd byte count would truncate the last UTF-16LE code unit; refuse instead.
+        if (bytes.Count % 2 != 0)
+            return null;
 
         var text = Encoding.Unicode.GetString([.. bytes]);
         return text.EndsWith('\0') ? text[..^1] : text;

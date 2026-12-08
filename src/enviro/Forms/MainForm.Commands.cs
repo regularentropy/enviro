@@ -40,9 +40,9 @@ internal partial class MainForm
     private bool CanMutate() => GetActiveGrid() is { } grid && AdminChecker.CanMutate(grid);
 
     /// <summary>
-    /// Whether the active tab's grid has a selected row.
+    /// Whether the active tab's grid has at least one selected row.
     /// </summary>
-    private bool HasSelection() => GetActiveGrid() is { } grid && ControlHelper.GetCurrentModel(grid) is not null;
+    private bool HasSelection() => GetActiveGrid() is { } grid && ControlHelper.GetSelectedModels(grid).Count > 0;
 
     /// <summary>
     /// Whether exactly one row is selected; single-row actions like Edit need this.

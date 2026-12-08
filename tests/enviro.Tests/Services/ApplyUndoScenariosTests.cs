@@ -83,6 +83,36 @@ public class ApplyUndoScenariosTests
     }
 
     [Fact]
+    public void Applied_deletion_recreated_externally_accept_drift_then_delete_undo_reads_unchanged()
+    {
+        var ws = new Workspace();
+        ws.User.Replace([Workspace.Row("A", "v")]);
+        var a = ws.User.GetByName("A")!;
+
+        ws.User.Delete(a);
+        ws.User.MarkApplied(a, EnvironmentalVariableState.Deleted); // system no longer has A
+        Assert.Empty(ws.User.Rows);
+
+        // The system re-created A externally; the drift scan re-adds the row carrying the live value.
+        a.IsDrifted = true;
+        a.LiveValue = "v";
+        ws.User.AddExternal([a]);
+
+        ws.User.AcceptDrift(a); // the variable provably exists live again
+
+        Assert.Equal(EnvironmentalVariableState.Unchanged, a.State);
+        Assert.False(a.IsDrifted);
+        Assert.Null(a.LiveValue);
+
+        ws.User.Delete(a);
+        ws.Undo();
+
+        // The applied-deletion fact is stale: A exists live again, so the undo lands on Unchanged.
+        Assert.Equal(EnvironmentalVariableState.Unchanged, a.State);
+        Assert.Equal("v", a.Path);
+    }
+
+    [Fact]
     public void Rename_applied_then_undone_leaves_a_pending_rollback_against_the_new_name()
     {
         var ws = new Workspace();

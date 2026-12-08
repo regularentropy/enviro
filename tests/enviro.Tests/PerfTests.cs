@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using enviro.Models;
 using enviro.Services;
+using enviro.Static;
 using Xunit;
 
 namespace enviro.Tests;
@@ -53,5 +54,33 @@ public class PerfTests(ITestOutputHelper output)
         Assert.True(sw.ElapsedMilliseconds < 25,
             $"5000-push batch took {sw.ElapsedMilliseconds} ms — quadratic merge regression? (baseline ~105 ms, linear ~2 ms)");
         Assert.True(history.CanUndo);
+    }
+
+    [Fact]
+    public void Status_describe_of_1000_calls_stays_single_pass()
+    {
+        var service = new EnvService(new UndoHistory());
+        foreach (var (type, env) in new[] { (EnvironmentalVariableType.User, service.User), (EnvironmentalVariableType.Machine, service.Machine) })
+        {
+            var scope = new EnvScope(type, new UndoHistory());
+            var rows = Enumerable.Range(0, 5000).Select(i =>
+                i switch
+                {
+                    < 1500 => new EnvModel { Name = $"V{i}", OriginalName = $"V{i}", Path = "v", OriginalPath = "v", State = EnvironmentalVariableState.Added },
+                    < 3000 => new EnvModel { Name = $"V{i}", OriginalName = $"V{i}", Path = "v", OriginalPath = "v", State = EnvironmentalVariableState.Modified, IsCorrupted = i % 7 == 0 },
+                    < 3500 => new EnvModel { Name = $"V{i}", OriginalName = $"V{i}", Path = "v", OriginalPath = "v", State = EnvironmentalVariableState.Deleted },
+                    _ => new EnvModel { Name = $"V{i}", OriginalName = $"V{i}", Path = "v", OriginalPath = "v", IsDrifted = i % 5 == 0 }
+                }).ToList();
+            ((EnvScope)env).Replace(rows);
+        }
+
+        var sw = Stopwatch.StartNew();
+        for (var i = 0; i < 1000; i++)
+            StatusPresenter.Describe(service, true);
+        sw.Stop();
+
+        output.WriteLine($"O4 describe, 1000 calls: {sw.ElapsedMilliseconds} ms");
+        Assert.True(sw.ElapsedMilliseconds < 350,
+            $"1000 describes took {sw.ElapsedMilliseconds} ms — 10 LINQ-passes regression? (baseline 696 ms, single-pass ~160 ms)");
     }
 }

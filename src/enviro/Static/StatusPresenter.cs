@@ -27,28 +27,22 @@ internal static class StatusPresenter
     /// <returns>The strings the status strip shows.</returns>
     public static StatusSummary Describe(IEnvService service, bool enableCorruptedValidation)
     {
-        var added = CountByState(service, EnvironmentalVariableState.Added);
-        var modified = CountByState(service, EnvironmentalVariableState.Modified);
-        var deleted = CountByState(service, EnvironmentalVariableState.Deleted);
+        var user = StateCounter.CountAll(service.User);
+        var machine = StateCounter.CountAll(service.Machine);
+
+        var added = user.Added + machine.Added;
+        var modified = user.Modified + machine.Modified;
+        var deleted = user.Deleted + machine.Deleted;
         var total = added + modified + deleted;
 
         var pending = total == 0
             ? "No pending changes"
             : $"{added} added · {modified} modified · {deleted} deleted";
 
-        var corrupted = $"{StateCounter.CountCorrupted(service.User) + StateCounter.CountCorrupted(service.Machine)} corrupted";
-        var driftedCount = StateCounter.CountDrifted(service.User) + StateCounter.CountDrifted(service.Machine);
+        var corrupted = $"{user.Corrupted + machine.Corrupted} corrupted";
+        var driftedCount = user.Drifted + machine.Drifted;
         var drifted = $"{driftedCount} drifted";
 
         return new StatusSummary(pending, enableCorruptedValidation, corrupted, drifted, driftedCount);
     }
-
-    /// <summary>
-    /// Counts the rows in one edit state across both scopes.
-    /// </summary>
-    /// <param name="service">The service whose two scopes are counted.</param>
-    /// <param name="state">The state to count.</param>
-    /// <returns>The number of matching rows in the user and machine scopes.</returns>
-    private static int CountByState(IEnvService service, EnvironmentalVariableState state) =>
-        StateCounter.CountByState(service.User, state) + StateCounter.CountByState(service.Machine, state);
 }

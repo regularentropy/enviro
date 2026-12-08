@@ -45,6 +45,27 @@ public class StateCounterTests
     }
 
     [Fact]
+    public void CountAll_matches_the_individual_counters_on_a_mixed_scope()
+    {
+        var scope = ScopeWith(
+            Row("a", EnvironmentalVariableState.Unchanged),
+            Row("b", EnvironmentalVariableState.Added),
+            Row("c", EnvironmentalVariableState.Modified),
+            Row("d", EnvironmentalVariableState.Modified, corrupted: true),
+            Row("e", EnvironmentalVariableState.Deleted),
+            Row("f", EnvironmentalVariableState.Unchanged, drifted: true),
+            Row("g", EnvironmentalVariableState.Unchanged, corrupted: true, drifted: true));
+
+        var counts = StateCounter.CountAll(scope);
+
+        Assert.Equal(StateCounter.CountByState(scope, EnvironmentalVariableState.Added), counts.Added);
+        Assert.Equal(StateCounter.CountByState(scope, EnvironmentalVariableState.Modified), counts.Modified);
+        Assert.Equal(StateCounter.CountByState(scope, EnvironmentalVariableState.Deleted), counts.Deleted);
+        Assert.Equal(StateCounter.CountCorrupted(scope), counts.Corrupted);
+        Assert.Equal(StateCounter.CountDrifted(scope), counts.Drifted);
+    }
+
+    [Fact]
     public void CountDrifted_counts_the_overlay_only()
     {
         var scope = ScopeWith(

@@ -57,6 +57,38 @@ public class PerfTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public void Apply_cleanup_of_8000_rows_stays_linear()
+    {
+        var env = new EnvService(new UndoHistory());
+        var adapter = new EnvAdapter(env, new FakeLog());
+        var added = Enumerable.Range(0, 8000).Select(i => new EnvModel
+        {
+            Name = $"ENVIRO_O8_{i}",
+            Path = $"value{i}",
+            OriginalName = $"ENVIRO_O8_{i}",
+            OriginalPath = $"value{i}",
+            State = EnvironmentalVariableState.Added,
+        }).ToList();
+        ((EnvScope)env.User).Replace(added);
+
+        try
+        {
+            var sw = Stopwatch.StartNew();
+            adapter.ApplyAndClean(env.User);
+            sw.Stop();
+
+            output.WriteLine($"O8 apply-cleanup, 8000 rows: {sw.ElapsedMilliseconds} ms");
+            Assert.True(sw.ElapsedMilliseconds < 36,
+                $"apply-cleanup of 8000 rows took {sw.ElapsedMilliseconds} ms — per-row collision scan/IndexOf regression? (quadratic baseline 77 ms, linear ~17 ms)");
+        }
+        finally
+        {
+            for (var i = 0; i < 8000; i++)
+                Environment.SetEnvironmentVariable($"ENVIRO_O8_{i}", null, EnvironmentVariableTarget.User);
+        }
+    }
+
+    [Fact]
     public void Status_describe_of_1000_calls_stays_single_pass()
     {
         var service = new EnvService(new UndoHistory());

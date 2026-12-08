@@ -86,6 +86,15 @@ internal sealed class EnvGridFactory : IEnvGridFactory
     // Session-only drift filter state, per grid, in the same mapping style as the filter boxes.
     private readonly Dictionary<DataGridView, bool> _driftOnly = [];
 
+    // One debounce timer per grid, same mapping style: each keystroke restarts it and the Tick
+    // applies the filter once, instead of walking the rows on every keystroke.
+    private readonly Dictionary<DataGridView, System.Windows.Forms.Timer> _filterTimers = [];
+
+    // Rows the filter currently hides, per grid, so the empty-text fast path can skip the walk
+    // when nothing is hidden. New rows default to visible, so after a reset/refill/sort a stale
+    // count only costs one harmless re-show walk — a stale 0 can never skip a needed hide.
+    private readonly Dictionary<DataGridView, int> _hiddenRows = [];
+
     /// <summary>
     /// Initializes a new instance of the <see cref="EnvGridFactory"/> class.
     /// </summary>
@@ -331,7 +340,34 @@ internal sealed class EnvGridFactory : IEnvGridFactory
     {
         _filters[grid] = filter;
         _filterCounts[grid] = count;
-        filter.TextChanged += (_, _) => ApplyFilter(grid);
+
+        // Keystrokes are debounced (~120 ms): each one restarts the timer and the walk runs once
+        // the typing pauses. Clearing to empty text applies immediately, so Esc stays instant.
+        var timer = new System.Windows.Forms.Timer { Interval = 120 };
+        timer.Tick += (_, _) =>
+        {
+            timer.Stop();
+
+            // The form can close with a debounce still pending; a disposed grid must not be touched.
+            if (grid.IsDisposed)
+                return;
+
+            ApplyFilter(grid);
+        };
+        _filterTimers[grid] = timer;
+
+        filter.TextChanged += (_, _) =>
+        {
+            if (filter.Text.Trim().Length == 0 && !DriftOnlyOf(grid))
+            {
+                timer.Stop();
+                ApplyFilter(grid);
+                return;
+            }
+
+            timer.Stop();
+            timer.Start();
+        };
     }
 
     /// <summary>
@@ -348,7 +384,14 @@ internal sealed class EnvGridFactory : IEnvGridFactory
     public void ClearFilters()
     {
         foreach (var grid in _filters.Keys)
+        {
             FilterOf(grid)?.Clear();
+
+            // Clear() raises TextChanged, which already applies on the empty-text path; this
+            // settles the drift-only case too, where the timer would otherwise wait out its
+            // interval before the rows come back.
+            ApplyFilter(grid);
+        }
     }
 
     /// <inheritdoc/>
@@ -387,38 +430,52 @@ internal sealed class EnvGridFactory : IEnvGridFactory
     /// <param name="grid">The grid whose filter should be applied.</param>
     private void ApplyFilter(DataGridView grid)
     {
+        // A direct caller (list change, sort, drift toggle, clear) must not be overtaken by a
+        // debounced apply still pending from typing.
+        _filterTimers.GetValueOrDefault(grid)?.Stop();
+
         var driftOnly = DriftOnlyOf(grid);
         var text = FilterOf(grid)?.Text.Trim() ?? string.Empty;
+
+        // Fast path: no restriction active and nothing hidden — the label is already empty, so
+        // report every row as visible without walking them.
+        if (text.Length == 0 && !driftOnly && _hiddenRows.GetValueOrDefault(grid) == 0)
+        {
+            UpdateFilterCount(grid, text, driftOnly, grid.Rows.Count);
+            return;
+        }
 
         // One predicate for the guard and the loop: drift-only can hide the current row even with
         // an empty text filter (MatchesFilter is true for empty text), and hiding the currency
         // manager's row throws.
         bool Visible(EnvModel m) => ControlHelper.MatchesFilter(m.Name, m.Path, text) && (!driftOnly || m.IsDrifted);
 
-        if (text.Length == 0 && !driftOnly)
-        {
-            foreach (DataGridViewRow row in grid.Rows)
-            {
-                if (!row.Visible)
-                    row.Visible = true;
-            }
-
-            UpdateFilterCount(grid, text, driftOnly);
-            return;
-        }
-
         // Clear the current cell first so WinForms does not try to keep a row that is about to be hidden.
         if (grid.CurrentRow is { DataBoundItem: EnvModel current } && !Visible(current))
             grid.CurrentCell = null;
 
+        // Single walk: assign only on change and tally visible and hidden in the same pass. An
+        // empty filter with rows still hidden re-shows everything here and resets the count.
+        var visible = 0;
+        var hidden = 0;
+
         foreach (DataGridViewRow row in grid.Rows)
         {
-            if (row.DataBoundItem is EnvModel model)
-                row.Visible = Visible(model);
+            var show = row.DataBoundItem is not EnvModel model || Visible(model);
+
+            if (row.Visible != show)
+                row.Visible = show;
+
+            if (show)
+                visible++;
+            else
+                hidden++;
         }
 
+        _hiddenRows[grid] = hidden;
+
         EnsureVisibleSelection(grid);
-        UpdateFilterCount(grid, text, driftOnly);
+        UpdateFilterCount(grid, text, driftOnly, visible);
     }
 
     /// <summary>
@@ -428,7 +485,8 @@ internal sealed class EnvGridFactory : IEnvGridFactory
     /// <param name="grid">The grid whose count label should be updated.</param>
     /// <param name="text">The trimmed filter text.</param>
     /// <param name="driftOnly">Whether the drift-only restriction is active.</param>
-    private void UpdateFilterCount(DataGridView grid, string text, bool driftOnly)
+    /// <param name="visible">Rows still visible, tallied by the filter walk that calls this.</param>
+    private void UpdateFilterCount(DataGridView grid, string text, bool driftOnly, int visible)
     {
         if (_filterCounts.GetValueOrDefault(grid) is not { } count)
             return;
@@ -438,8 +496,6 @@ internal sealed class EnvGridFactory : IEnvGridFactory
             count.Text = string.Empty;
             return;
         }
-
-        var visible = grid.Rows.Cast<DataGridViewRow>().Count(row => row.Visible);
 
         count.Text = visible == 0
             ? "No matches"

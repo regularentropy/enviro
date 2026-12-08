@@ -1,4 +1,5 @@
-﻿using enviro.Models;
+﻿using System.ComponentModel;
+using enviro.Models;
 using enviro.Services;
 using enviro.Static;
 
@@ -82,10 +83,16 @@ internal sealed class EnvAdapter(IEnvService _es, IAppLog _log) : IEnvAdapter
     /// </summary>
     /// <param name="scope">The scope whose pending rows are written.</param>
     /// <returns>The number of rows written, plus the row and error message that stopped the run (if any).</returns>
-    private (int Applied, EnvModel? Failed, string? Error) ApplyAndClean(IEnvScope scope)
+    internal (int Applied, EnvModel? Failed, string? Error) ApplyAndClean(IEnvScope scope)
     {
         var target = EnvTypeConverter.ToTarget(scope.Type);
         var applied = 0;
+
+        // Name -> count of pending rows holding it; replaces an O(N) scan per written row. Kept in
+        // sync below as rows leave the pending set, so the collision check stays exact.
+        var nameCounts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        foreach (var model in scope.Rows.OfType<EnvModel>())
+            nameCounts[model.Name] = nameCounts.GetValueOrDefault(model.Name) + 1;
 
         // Deleted first, so a variable that is going away is removed before new names are written.
         EnvironmentalVariableState[] order =
@@ -95,50 +102,70 @@ internal sealed class EnvAdapter(IEnvService _es, IAppLog _log) : IEnvAdapter
             EnvironmentalVariableState.Added,
         ];
 
-        foreach (var state in order)
-        {
-            // Snapshot: a written deleted row leaves the list while this loop runs.
-            foreach (var model in scope.Rows.OfType<EnvModel>().Where(m => m.State == state).ToList())
-            {
-                var oldKeyRemoved = false;
+        // One list reset after the whole run instead of one notification per written row.
+        // IEnvScope.Rows is only ever the scope's BindingList<EnvModel>, which owns the events.
+        var rows = (BindingList<EnvModel>)scope.Rows;
+        rows.RaiseListChangedEvents = false;
 
-                try
+        try
+        {
+            foreach (var state in order)
+            {
+                // Snapshot: a written deleted row leaves the list while this loop runs.
+                foreach (var model in scope.Rows.OfType<EnvModel>().Where(m => m.State == state).ToList())
                 {
-                    // A renamed row was never written under its new name, so the key to remove is
-                    // the original one. Windows keys are case-insensitive, so a case-only rename
-                    // (Path -> PATH) is not a rename at all: removing the "old" key would delete
-                    // the same live value the write below puts back, and a failed write would
-                    // leave the variable gone. The removal is skipped when another row now holds
-                    // that name: with chained renames the other row's write owns the key, and
-                    // deleting it here would drop the value that write just put there.
-                    if (!EnvModel.SameName(model.OriginalName, model.Name)
-                        && !scope.Rows.OfType<EnvModel>().Any(m => m != model && EnvModel.SameName(m.Name, model.OriginalName)))
+                    var oldKeyRemoved = false;
+
+                    try
                     {
-                        Environment.SetEnvironmentVariable(model.OriginalName, null, target);
-                        oldKeyRemoved = true;
+                        // A renamed row was never written under its new name, so the key to remove is
+                        // the original one. Windows keys are case-insensitive, so a case-only rename
+                        // (Path -> PATH) is not a rename at all: removing the "old" key would delete
+                        // the same live value the write below puts back, and a failed write would
+                        // leave the variable gone. The removal is skipped when another row now holds
+                        // that name: with chained renames the other row's write owns the key, and
+                        // deleting it here would drop the value that write just put there. The O(1)
+                        // count lookup covers that: a count of zero means no other pending row holds
+                        // the name, so the old key is safely removable. The row itself is never its
+                        // own bucket, because a row whose name equals its original name is excluded
+                        // by the SameName guard.
+                        if (!EnvModel.SameName(model.OriginalName, model.Name)
+                            && nameCounts.GetValueOrDefault(model.OriginalName) == 0)
+                        {
+                            Environment.SetEnvironmentVariable(model.OriginalName, null, target);
+                            oldKeyRemoved = true;
+                        }
+
+                        Environment.SetEnvironmentVariable(
+                            model.Name,
+                            state == EnvironmentalVariableState.Deleted ? null : model.Path,
+                            target);
+                    }
+                    catch (Exception ex)
+                    {
+                        // The new name was never written, so the deleted old key held the only copy.
+                        if (oldKeyRemoved)
+                            RestoreOldKey(model, target);
+
+                        _log.Error($"Could not write {scope.Type} variable \"{model.Name}\".", ex);
+                        return (applied, model, ex.Message);
                     }
 
-                    Environment.SetEnvironmentVariable(
-                        model.Name,
-                        state == EnvironmentalVariableState.Deleted ? null : model.Path,
-                        target);
+                    scope.MarkApplied(model, state);
+                    if (state == EnvironmentalVariableState.Deleted)
+                        nameCounts[model.Name]--;
+                    applied++;
                 }
-                catch (Exception ex)
-                {
-                    // The new name was never written, so the deleted old key held the only copy.
-                    if (oldKeyRemoved)
-                        RestoreOldKey(model, target);
-
-                    _log.Error($"Could not write {scope.Type} variable \"{model.Name}\".", ex);
-                    return (applied, model, ex.Message);
-                }
-
-                scope.MarkApplied(model, state);
-                applied++;
             }
-        }
 
-        return (applied, null, null);
+            return (applied, null, null);
+        }
+        finally
+        {
+            rows.RaiseListChangedEvents = true;
+            if (applied > 0)
+                rows.ResetBindings();
+        }
     }
 
     /// <summary>

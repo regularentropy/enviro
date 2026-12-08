@@ -6,6 +6,8 @@ namespace enviro;
 
 internal partial class MainForm
 {
+    private bool _suppressActionState;
+
     /// <summary>
     /// The one place command enablement is recomputed: every toolbar button and menu item takes
     /// its state from its command's predicate, so the two surfaces cannot drift.
@@ -42,13 +44,13 @@ internal partial class MainForm
     /// <summary>
     /// Whether the active tab's grid has at least one selected row.
     /// </summary>
-    private bool HasSelection() => GetActiveGrid() is { } grid && ControlHelper.GetSelectedModels(grid).Count > 0;
+    private bool HasSelection() => GetActiveGrid() is { } grid && grid.SelectedRows.Count > 0;
 
     /// <summary>
     /// Whether exactly one row is selected; single-row actions like Edit need this.
     /// </summary>
     private bool SingleSelection() =>
-        GetActiveGrid() is { } grid && ControlHelper.GetSelectedModels(grid).Count == 1;
+        GetActiveGrid() is { } grid && grid.SelectedRows.Count == 1;
 
     /// <summary>
     /// Selects every visible row of the active grid. Rows hidden by the filter stay unselected,
@@ -59,16 +61,26 @@ internal partial class MainForm
         if (GetActiveGrid() is not { } grid)
             return;
 
-        foreach (DataGridViewRow row in grid.Rows)
-            row.Selected = row.Visible;
-
-        if (grid.CurrentCell is null)
+        _suppressActionState = true;
+        try
         {
-            var firstVisible = grid.Rows.Cast<DataGridViewRow>().FirstOrDefault(r => r.Visible);
+            foreach (DataGridViewRow row in grid.Rows)
+                row.Selected = row.Visible;
 
-            if (firstVisible is not null)
-                grid.CurrentCell = firstVisible.Cells[0];
+            if (grid.CurrentCell is null)
+            {
+                var firstVisible = grid.Rows.Cast<DataGridViewRow>().FirstOrDefault(r => r.Visible);
+
+                if (firstVisible is not null)
+                    grid.CurrentCell = firstVisible.Cells[0];
+            }
         }
+        finally
+        {
+            _suppressActionState = false;
+        }
+
+        UpdateActionState();
     }
 
     /// <summary>

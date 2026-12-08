@@ -304,7 +304,9 @@ internal sealed class EnvScope(EnvironmentalVariableType type, IUndoHistory hist
         var after = RowFields.Of(model);
 
         if (before != after)
-            deltas.Add(new(model, rows.IndexOf(model), null, before, after));
+            // Index is only read by ApplyDelta's reinsertion fallback (After is null); Record
+            // always emits in-place deltas (After non-null), so the O(N) lookup buys nothing.
+            deltas.Add(new(model, -1, null, before, after));
     }
 
     /// <summary>

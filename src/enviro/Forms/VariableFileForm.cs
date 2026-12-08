@@ -39,6 +39,11 @@ internal sealed partial class VariableFileForm : Form
     // click on one of its rows toggles all of them — the same as Space.
     private List<DataGridViewRow> _multiSelection = [];
 
+    // Debounces the filter box (~120 ms): each keystroke restarts it and the row walk runs once
+    // the typing pauses. It rides the designer's components container, so the form's Dispose
+    // releases it with the rest of the components.
+    private readonly System.Windows.Forms.Timer _filterTimer;
+
     /// <param name="title">The window title, e.g. "Export variables".</param>
     /// <param name="direction">Whether the entries travel to a file or into the workspace.</param>
     /// <param name="entries">The entries to review, in display order.</param>
@@ -68,7 +73,27 @@ internal sealed partial class VariableFileForm : Form
 
         // The review grid gets the same filter behaviour as the main grids: hide rows whose
         // name and value do not contain the text, Esc clears. Checkbox states are untouched.
-        filterTextBox.TextChanged += (_, _) => ApplyFilter();
+        // Keystrokes are debounced; clearing to empty text applies immediately, so Esc stays
+        // instant. The timer is added to the designer's components container for disposal.
+        components ??= new System.ComponentModel.Container();
+        _filterTimer = new System.Windows.Forms.Timer(components) { Interval = 120 };
+        _filterTimer.Tick += (_, _) =>
+        {
+            _filterTimer.Stop();
+            ApplyFilter();
+        };
+        filterTextBox.TextChanged += (_, _) =>
+        {
+            if (filterTextBox.Text.Trim().Length == 0)
+            {
+                _filterTimer.Stop();
+                ApplyFilter();
+                return;
+            }
+
+            _filterTimer.Stop();
+            _filterTimer.Start();
+        };
         ControlHelper.AttachEscClear(filterTextBox);
 
         // Multi-select bulk keys: Space toggles every selected row's checkbox (to the opposite
@@ -280,16 +305,27 @@ internal sealed partial class VariableFileForm : Form
     /// </summary>
     private void ApplyFilter()
     {
-        var text = filterTextBox.Text.Trim();
+        // A direct caller must not be overtaken by a debounced apply still pending from typing.
+        _filterTimer.Stop();
 
+        var text = filterTextBox.Text.Trim();
+        var visible = 0;
+
+        // Single walk: assign only on change and tally the visible rows in the same pass.
         foreach (DataGridViewRow row in entriesGrid.Rows)
         {
-            row.Visible = row.Tag is not VariableFileEntry entry
+            var show = row.Tag is not VariableFileEntry entry
                 || ControlHelper.MatchesFilter(entry.Name, entry.Value, text);
+
+            if (row.Visible != show)
+                row.Visible = show;
+
+            if (show)
+                visible++;
         }
 
         // The footer carries the match count while a filter is active, like the main grids.
-        UpdateAcceptState();
+        UpdateAcceptState(visible);
     }
 
     /// <summary>
@@ -330,7 +366,9 @@ internal sealed partial class VariableFileForm : Form
     /// <summary>
     /// Writes the selection count and refuses to accept a review with nothing selected.
     /// </summary>
-    private void UpdateAcceptState()
+    /// <param name="visibleCount">Rows still visible when the caller's filter walk already tallied
+    /// them; null recounts here for the other callers.</param>
+    private void UpdateAcceptState(int? visibleCount = null)
     {
         var selected = entriesGrid.Rows
             .Cast<DataGridViewRow>()
@@ -345,10 +383,12 @@ internal sealed partial class VariableFileForm : Form
                 : $"{selected} of {selectable} selected";
 
         // While a filter is active the footer leads with the match count, like the main grids'
-        // filter row ("N of M shown", "No matches").
+        // filter row ("N of M shown", "No matches"). ApplyFilter passes the count its walk
+        // already tallied; the other callers recount here.
         if (filterTextBox.Text.Trim().Length > 0)
         {
-            var visible = entriesGrid.Rows.Cast<DataGridViewRow>().Count(row => row.Visible);
+            var visible = visibleCount
+                ?? entriesGrid.Rows.Cast<DataGridViewRow>().Count(row => row.Visible);
 
             count = visible == 0
                 ? "No matches"

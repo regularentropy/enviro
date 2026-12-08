@@ -83,24 +83,41 @@ internal sealed class DriftService(
         foreach (System.Collections.DictionaryEntry de in readVariables(EnvTypeConverter.ToTarget(scope.Type)))
             live[(string)de.Key] = de.Value?.ToString();
 
-        foreach (EnvModel row in scope.Rows)
+        // The overlay writes are batched: a check that flips K flags raises one Reset instead of
+        // K per-row events, each of which would fan out to the filter, the action state and the
+        // status strip. A steady-state check whose writes are all no-ops reports no change and
+        // raises nothing at all. AddExternal below stays outside the batch — it notifies once
+        // on its own.
+        scope.BatchOverlayWrites(() =>
         {
-            var baseline = row.State == EnvironmentalVariableState.Added ? null : row.OriginalPath;
-            live.TryGetValue(row.OriginalName, out var liveValue);
-            var drifted = !string.Equals(liveValue, baseline, StringComparison.Ordinal);
+            var changed = false;
 
-            // Log the rising edge only: a flag that stays true across checks must not spam the
-            // log every check interval. Name and change type only — never values: env-var
-            // values routinely hold secrets and must not land in the plaintext log.
-            if (drifted && !row.IsDrifted)
+            foreach (EnvModel row in scope.Rows)
             {
-                var change = liveValue is null ? "was deleted outside enviro" : "was changed outside enviro";
-                log?.Info($"Drift detected: {scope.Type} variable \"{row.OriginalName}\" {change}");
+                var baseline = row.State == EnvironmentalVariableState.Added ? null : row.OriginalPath;
+                live.TryGetValue(row.OriginalName, out var liveValue);
+                var drifted = !string.Equals(liveValue, baseline, StringComparison.Ordinal);
+                var newLive = drifted ? liveValue : null;
+
+                // Log the rising edge only: a flag that stays true across checks must not spam the
+                // log every check interval. Name and change type only — never values: env-var
+                // values routinely hold secrets and must not land in the plaintext log.
+                if (drifted && !row.IsDrifted)
+                {
+                    var change = liveValue is null ? "was deleted outside enviro" : "was changed outside enviro";
+                    log?.Info($"Drift detected: {scope.Type} variable \"{row.OriginalName}\" {change}");
+                }
+
+                // The models suppress no-op writes on their own, so compare first: this flag is
+                // what decides whether the batch's single Reset is raised at all.
+                changed |= row.IsDrifted != drifted || row.LiveValue != newLive;
+
+                row.IsDrifted = drifted;
+                row.LiveValue = newLive;
             }
 
-            row.IsDrifted = drifted;
-            row.LiveValue = drifted ? liveValue : null;
-        }
+            return changed;
+        });
 
         // Live names no row holds were created outside enviro: they come in as Added+drifted rows
         // (without an undo delta — AddExternal records none), so the pending count and the drift
@@ -218,15 +235,22 @@ internal sealed class DriftService(
     }
 
     /// <summary>
-    /// Clears the drift overlay from every row of one scope.
+    /// Clears the drift overlay from every row of one scope in one batched notification:
+    /// a single Reset when any row was flagged, nothing when the scope was already clean.
     /// </summary>
     /// <param name="scope">The scope whose overlay is cleared.</param>
-    private static void ClearScope(IEnvScope scope)
-    {
-        foreach (EnvModel row in scope.Rows)
+    private static void ClearScope(IEnvScope scope) =>
+        scope.BatchOverlayWrites(() =>
         {
-            row.IsDrifted = false;
-            row.LiveValue = null;
-        }
-    }
+            var changed = false;
+
+            foreach (EnvModel row in scope.Rows)
+            {
+                changed |= row.IsDrifted || row.LiveValue is not null;
+                row.IsDrifted = false;
+                row.LiveValue = null;
+            }
+
+            return changed;
+        });
 }

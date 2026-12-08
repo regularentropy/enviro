@@ -73,6 +73,15 @@ internal interface IEnvScope
     void AddExternal(IReadOnlyList<EnvModel> rows);
 
     /// <summary>
+    /// Runs a batch of in-place row writes with list notifications suspended, raising a single
+    /// Reset for the whole batch — but only when the body reports that a value actually moved,
+    /// so a batch of no-op writes stays completely silent. Used for overlay properties (the
+    /// drift flags), where one event per row would fan out O(N) listener work per row.
+    /// </summary>
+    /// <param name="writes">The writes; returns true when at least one write changed a value.</param>
+    void BatchOverlayWrites(Func<bool> writes);
+
+    /// <summary>
     /// Updates the path value of an environmental variable and marks it as modified.
     /// </summary>
     /// <param name="model">The model to update.</param>
@@ -254,6 +263,33 @@ internal sealed class EnvScope(EnvironmentalVariableType type, IUndoHistory hist
 
         // Listeners do their O(n) work once (filter, action state, status strip) instead of per row.
         rows.ResetBindings();
+    }
+
+    /// <summary>
+    /// Runs a batch of in-place row writes with notifications suspended, then raises a single
+    /// Reset — the <see cref="Refill"/> pattern for overlay writes. The body reports whether any
+    /// value actually moved (the models suppress no-op writes themselves), and only then is the
+    /// Reset raised, so an idle batch stays silent.
+    /// </summary>
+    /// <param name="writes">The writes; returns true when at least one write changed a value.</param>
+    public void BatchOverlayWrites(Func<bool> writes)
+    {
+        rows.RaiseListChangedEvents = false;
+
+        bool changed;
+
+        try
+        {
+            changed = writes();
+        }
+        finally
+        {
+            rows.RaiseListChangedEvents = true;
+        }
+
+        // One notification for the whole batch, and only when something actually changed.
+        if (changed)
+            rows.ResetBindings();
     }
 
     /// <summary>

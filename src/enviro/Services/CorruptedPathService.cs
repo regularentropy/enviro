@@ -225,7 +225,7 @@ internal sealed class CorruptedPathService : ICorruptedPathService
     /// <param name="scope">The scope the rows belong to.</param>
     /// <param name="verdicts">The rows, the values that were scanned and their verdicts.</param>
     /// <param name="cancellation">Checked again, because a result can be posted and then superseded.</param>
-    private static void Apply(
+    internal static void Apply(
         IEnvScope scope,
         List<(EnvModel Row, string Value, bool Corrupted)> verdicts,
         CancellationToken cancellation)
@@ -233,9 +233,11 @@ internal sealed class CorruptedPathService : ICorruptedPathService
         if (cancellation.IsCancellationRequested)
             return;
 
+        var rows = new HashSet<EnvModel>(scope.Rows.Cast<EnvModel>());
+
         foreach (var verdict in verdicts)
         {
-            if (scope.Rows.Contains(verdict.Row) && verdict.Row.Path == verdict.Value)
+            if (rows.Contains(verdict.Row) && verdict.Row.Path == verdict.Value)
                 verdict.Row.IsCorrupted = verdict.Corrupted;
         }
     }

@@ -146,4 +146,52 @@ public class DriftServiceTests
         Assert.Equal("changed", env.User.GetByName("A")!.LiveValue);
         Assert.Equal("changed", env.Machine.GetByName("M")!.LiveValue);
     }
+
+    // O1 (q4opt.md): a burst that flips K drift flags must notify once per check, not per row.
+    [Fact]
+    public void A_drift_burst_notifies_once_per_check()
+    {
+        var rows = Enumerable.Range(0, 200).Select(i => Row($"V{i}", "old")).ToList();
+        var env = EnvWith(rows, []);
+        var live = Live(rows.Select(r => (r.Name, (string?)"new")).ToArray());
+        var svc = NewService(env, live, Live());
+        var events = 0;
+        env.User.Rows.ListChanged += (_, _) => events++;
+
+        svc.CheckScope(env.User);
+
+        Assert.Equal(1, events);
+    }
+
+    [Fact]
+    public void An_idle_drift_check_notifies_nothing()
+    {
+        var rows = Enumerable.Range(0, 50).Select(i => Row($"V{i}", "old")).ToList();
+        var env = EnvWith(rows, []);
+        var live = Live(rows.Select(r => (r.Name, (string?)"new")).ToArray());
+        var svc = NewService(env, live, Live());
+        svc.CheckScope(env.User);
+        var events = 0;
+        env.User.Rows.ListChanged += (_, _) => events++;
+
+        svc.CheckScope(env.User);
+
+        Assert.Equal(0, events);
+    }
+
+    [Fact]
+    public void Clearing_a_drift_burst_notifies_once_per_scope()
+    {
+        var rows = Enumerable.Range(0, 200).Select(i => Row($"V{i}", "old")).ToList();
+        var env = EnvWith(rows, []);
+        var live = Live(rows.Select(r => (r.Name, (string?)"new")).ToArray());
+        var svc = NewService(env, live, Live());
+        svc.CheckScope(env.User);
+        var events = 0;
+        env.User.Rows.ListChanged += (_, _) => events++;
+
+        svc.ClearOverlay();
+
+        Assert.Equal(1, events);
+    }
 }

@@ -58,6 +58,10 @@ internal partial class MainForm : Form
     // The View → "Show drifted only" item, kept so the drifted status label can toggle it.
     private ToolStripMenuItem? _driftOnlyItem;
 
+    // Set while a coalesced UpdateActionState is posted: a burst of list/selection events then
+    // costs one recompute per message-pump cycle instead of one per event.
+    private bool _actionStatePending;
+
     // The update the startup notification found; the status-strip label opens it on click.
     private UpdateResponse? _startupUpdate;
 
@@ -130,7 +134,7 @@ internal partial class MainForm : Form
 
         foreach (var grid in AllTab.TabPages.Cast<TabPage>().SelectMany(t => t.Controls.OfType<DataGridView>()))
         {
-            grid.SelectionChanged += (_, _) => UpdateActionState();
+            grid.SelectionChanged += (_, _) => ScheduleUpdateActionState();
 
             if (_gridFactory.FilterOf(grid) is { } filter)
             {
@@ -139,8 +143,8 @@ internal partial class MainForm : Form
             }
         }
 
-        _envService.User.Rows.ListChanged += (_, _) => UpdateActionState();
-        _envService.Machine.Rows.ListChanged += (_, _) => UpdateActionState();
+        _envService.User.Rows.ListChanged += (_, _) => ScheduleUpdateActionState();
+        _envService.Machine.Rows.ListChanged += (_, _) => ScheduleUpdateActionState();
 
         // The undo/redo stacks change after the rows do, so the command enablement needs this too.
         _undoHistory.StackChanged += OnUndoStackChanged;
@@ -553,6 +557,36 @@ internal partial class MainForm : Form
     /// Refreshes the command enablement when the undo/redo stacks change.
     /// </summary>
     private void OnUndoStackChanged(object? sender, EventArgs e) => UpdateActionState();
+
+    /// <summary>
+    /// Schedules one <see cref="UpdateActionState"/> per message-pump cycle: list and selection
+    /// bursts (a drift check, an apply, a bulk select) request it many times, but only the first
+    /// request posts a recompute and the rest are absorbed. Before the handle exists there is no
+    /// pump yet, so constructor-time events stay synchronous. Only the UI enablement is delayed —
+    /// service-state reads (<c>HasChanges</c> and friends) never go through here.
+    /// </summary>
+    private void ScheduleUpdateActionState()
+    {
+        if (_actionStatePending)
+            return;
+
+        if (!IsHandleCreated)
+        {
+            UpdateActionState();
+            return;
+        }
+
+        _actionStatePending = true;
+
+        BeginInvoke(() =>
+        {
+            _actionStatePending = false;
+
+            // The form can close with a post still in flight; a disposed control must not be touched.
+            if (!IsDisposed)
+                UpdateActionState();
+        });
+    }
 
     /// <summary>
     /// Shows a message in the status strip for a few seconds instead of a modal dialog.

@@ -138,7 +138,7 @@ internal sealed class UndoHistory : IUndoHistory
     // While a batch is open, the per-scope delta lists merge into the batch's single entry.
     // Clear() nulls _batch but leaves the depth counting, which marks the open batch as
     // disarmed: Push drops whatever is recorded inside it and EndBatch commits nothing.
-    private Dictionary<EnvironmentalVariableType, ScopeDelta>? _batch;
+    private Dictionary<EnvironmentalVariableType, List<RowDelta>>? _batch;
     private int _batchDepth;
 
     /// <summary>
@@ -168,13 +168,12 @@ internal sealed class UndoHistory : IUndoHistory
             // merged — EndBatch then commits nothing.
             if (_batch is { } batch)
             {
-                // First push per scope starts the delta list; every push appends, so the merged
-                // entry spans the whole batch.
+                // Every push appends its deltas, so the merged entry spans the whole batch.
                 foreach (var delta in entry.Scopes)
                 {
-                    batch[delta.Type] = batch.TryGetValue(delta.Type, out var merged)
-                        ? merged with { Rows = [.. merged.Rows, .. delta.Rows] }
-                        : delta;
+                    if (!batch.TryGetValue(delta.Type, out var rows))
+                        batch[delta.Type] = rows = [];
+                    rows.AddRange(delta.Rows);
                 }
             }
 
@@ -255,7 +254,7 @@ internal sealed class UndoHistory : IUndoHistory
             return;
 
         var merged = _batch is { Count: > 0 } batch
-            ? new UndoEntry([.. batch.Values])
+            ? new UndoEntry([.. batch.Select(kv => new ScopeDelta(kv.Key, [.. kv.Value]))])
             : null;
 
         _batch = null;

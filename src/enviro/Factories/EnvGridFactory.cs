@@ -174,24 +174,35 @@ internal sealed class EnvGridFactory : IEnvGridFactory
         // option on never requires rebuilding the grid.
         bindingSource.ListChanged += (s, e) =>
         {
-            // Rows may have been added, removed or reordered; keep the filter applied.
-            ApplyFilter(grid);
-
-            if (e.ListChangedType == ListChangedType.ItemChanged)
-            {
-                // State, IsCorrupted and the drift overlay have no bound column, so DataGridView
-                // repaints no cell for them and the row keeps its old colour until something else
-                // invalidates the grid. A state change carries no new value, so it asks for no scan
-                // either; a reset or restore still reaches the scan through its Name/Path changes.
-                // The drift properties never ask for a scan either: DriftService runs on its own
-                // triggers, never as a reaction to its own overlay writes.
-                if (e.PropertyDescriptor?.Name is nameof(EnvModel.IsCorrupted) or nameof(EnvModel.State)
+            if (e.ListChangedType == ListChangedType.ItemChanged
+                && e.PropertyDescriptor?.Name is nameof(EnvModel.IsCorrupted) or nameof(EnvModel.State)
                     or nameof(EnvModel.IsDrifted) or nameof(EnvModel.LiveValue))
-                {
-                    grid.Invalidate();
-                    return;
-                }
+            {
+                // Overlay-only write: State, IsCorrupted and the drift overlay have no bound
+                // column, so DataGridView repaints no cell for them and the row keeps its old
+                // colour until something else invalidates the grid. Visibility depends on these
+                // properties only under drift-only, so the filter re-runs only then (the #0005
+                // current-row guard inside ApplyFilter still applies on that path); structural
+                // changes and Name/Path edits below always take the full synchronous filter.
+                if (DriftOnlyOf(grid))
+                    ApplyFilter(grid);
+
+                // Hidden rows keep their grid indices — the filter sets row.Visible, it never
+                // removes — so the list position maps 1:1 to grid.Rows and one row repaints.
+                if (e.NewIndex >= 0 && e.NewIndex < grid.Rows.Count)
+                    grid.InvalidateRow(e.NewIndex);
+
+                // No scan for overlay writes: a state change carries no new value, and the drift
+                // properties never ask for one either — DriftService runs on its own triggers,
+                // never as a reaction to its own overlay writes. A reset or restore still
+                // reaches the scan through its Name/Path changes below.
+                return;
             }
+
+            // Rows may have been added, removed or reordered; keep the filter applied. This stays
+            // synchronous for structural changes (Reset/ItemAdded/ItemDeleted) — the #0005 fix
+            // hides the currency manager's current row safely only if the filter runs now.
+            ApplyFilter(grid);
 
             _corruption.RequestScan(scope);
         };

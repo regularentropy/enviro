@@ -20,7 +20,7 @@ internal static class LogRedactor
         RegexOptions.IgnoreCase | RegexOptions.Compiled | RegexOptions.ExplicitCapture);
 
     private static readonly Regex LongTokenRegex = new(
-        @"\b[A-Za-z0-9_\-]{32,}\b",
+        @"\b(?=[A-Za-z0-9_\-]*\d)(?=[A-Za-z0-9_\-]*[A-Za-z])[A-Za-z0-9_\-]{32,}\b",
         RegexOptions.Compiled);
 
     private static readonly (string Path, string Placeholder)[] SpecialFolders = BuildSpecialFolders();

@@ -33,9 +33,6 @@ namespace enviro
             // layout keeps the log inside the app folder; installed keeps it under %APPDATA%.
             var appLog = new AppLog(StoragePaths.LogFile(baseDirectory, portable));
 
-            var version = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version;
-            appLog.Info($"Enviro {version?.Major}.{version?.Minor}.{version?.Build} started.");
-
             Exception? lastReported = null;
             var unhandledGate = new object();
 
@@ -125,6 +122,9 @@ namespace enviro
             var provider = services.BuildServiceProvider();
 
             var configManager = provider.GetRequiredService<IConfigService>();
+
+            var version = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version;
+            appLog.Info($"Enviro {version?.Major}.{version?.Minor}.{version?.Build} started.");
 
             // The colour mode is applied per window, so it must be chosen before MainForm exists;
             // a changed setting is therefore only seen on the next start.

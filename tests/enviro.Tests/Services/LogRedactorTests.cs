@@ -59,6 +59,16 @@ public class LogRedactorTests
     }
 
     [Fact]
+    public void Long_identifier_without_digits_is_preserved()
+    {
+        const string name = "ASPNETCORE_ENVIRONMENT_CONFIGURATION_PATH";
+
+        var redacted = LogRedactor.Redact($"variable \"{name}\"");
+
+        Assert.Contains(name, redacted);
+    }
+
+    [Fact]
     public void Bearer_scheme_and_token_are_both_masked()
     {
         var redacted = LogRedactor.Redact("Authorization: Bearer abc123");

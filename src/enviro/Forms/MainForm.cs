@@ -37,6 +37,9 @@ internal partial class MainForm : Form
     // apply-then-close) so the close guard does not ask a second time.
     private bool _isRestarting;
 
+    // Guards against re-entrant Apply, close, or workspace mutations while ApplyAsync runs off the UI thread.
+    private bool _isApplying;
+
     // Clears the transient message (applied changes, failed settings save) from the status strip.
     private readonly System.Windows.Forms.Timer _applyStatusTimer;
 
@@ -190,7 +193,16 @@ internal partial class MainForm : Form
     {
         base.OnFormClosing(e);
 
-        if (e.Cancel || _isRestarting || !_envService.HasChanges())
+        if (e.Cancel || _isRestarting)
+            return;
+
+        if (_isApplying)
+        {
+            e.Cancel = true;
+            return;
+        }
+
+        if (!_envService.HasChanges())
             return;
 
         e.Cancel = true;
@@ -209,9 +221,7 @@ internal partial class MainForm : Form
                 return;
         }
 
-        // ApplyAsync completes synchronously today, so this runs to the end before the
-        // close is re-issued.
-        var outcome = await _applyCoordinator.ApplyAsync();
+        var outcome = await RunApplyAsync();
 
         // A failed run leaves rows unwritten, so the window stays open.
         if (!outcome.Succeeded)
@@ -463,11 +473,11 @@ internal partial class MainForm : Form
 
     private async void Apply(object sender, EventArgs e)
     {
-        // Defensive no-op: the entry is disabled whenever there is nothing to apply.
-        if (!_envService.HasChanges())
+        // Defensive no-op: the entry is disabled whenever there is nothing to apply or a run is active.
+        if (_isApplying || !_envService.HasChanges())
             return;
 
-        var outcome = await _applyCoordinator.ApplyAsync();
+        var outcome = await RunApplyAsync();
 
         if (!outcome.Succeeded)
         {
@@ -483,6 +493,28 @@ internal partial class MainForm : Form
         UpdateStatusStrip();
 
         ShowTransientStatus(outcome.Message);
+    }
+
+    private async Task<ApplyOutcome> RunApplyAsync()
+    {
+        _isApplying = true;
+        UseWaitCursor = true;
+        applyStatusLabel.Text = "Applying...";
+        _applyStatusTimer.Stop();
+        UpdateActionState();
+
+        try
+        {
+            return await _applyCoordinator.ApplyAsync();
+        }
+        finally
+        {
+            _isApplying = false;
+            UseWaitCursor = false;
+            if (applyStatusLabel.Text == "Applying...")
+                applyStatusLabel.Text = string.Empty;
+            UpdateActionState();
+        }
     }
 
     private void OnConfigSaveFailed(object? sender, string message) => ShowTransientStatus(message);

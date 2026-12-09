@@ -39,7 +39,7 @@ internal partial class MainForm
     /// <summary>
     /// Whether the active tab's scope accepts mutations in this session.
     /// </summary>
-    private bool CanMutate() => GetActiveGrid() is { } grid && AdminChecker.CanMutate(grid);
+    private bool CanMutate() => !_isApplying && GetActiveGrid() is { } grid && AdminChecker.CanMutate(grid);
 
     /// <summary>
     /// Whether the active tab's grid has at least one selected row.
@@ -135,7 +135,7 @@ internal partial class MainForm
     private MainCommandTable CreateCommandSurfaces()
     {
         var exportVariables = new MainCommand("Export variables…", [], ExportVariables, () => true);
-        var importVariables = new MainCommand("Import variables…", [], ImportVariables, () => true);
+        var importVariables = new MainCommand("Import variables…", [], ImportVariables, () => !_isApplying);
         // Menu-only and self-disabling when the process is already elevated, so the item cannot
         // restart an administrator session into the same state.
         var restartAsAdmin = new MainCommand("Restart as administrator", [],
@@ -154,16 +154,16 @@ internal partial class MainForm
         var copyName = new MainCommand("Copy name", [Keys.Control | Keys.Shift | Keys.C],
             () => CopySelection(ClipboardHelper.FormatNameSelection, "name"),
             () => HasSelection() && !FocusIsTextBox());
-        var refresh = new MainCommand("Refresh", [Keys.F5], () => RefreshEntryClicked(this, EventArgs.Empty), () => true);
-        var apply = new MainCommand("Apply", [Keys.Control | Keys.S], () => Apply(this, EventArgs.Empty), () => _envService.HasChanges());
-        var undo = new MainCommand("Undo", [Keys.Control | Keys.Z], () => _envService.Undo(), () => _envService.CanUndo && !FocusIsTextBox());
-        var redo = new MainCommand("Redo", [Keys.Control | Keys.Y], () => _envService.Redo(), () => _envService.CanRedo && !FocusIsTextBox());
+        var refresh = new MainCommand("Refresh", [Keys.F5], () => RefreshEntryClicked(this, EventArgs.Empty), () => !_isApplying);
+        var apply = new MainCommand("Apply", [Keys.Control | Keys.S], () => Apply(this, EventArgs.Empty), () => !_isApplying && _envService.HasChanges());
+        var undo = new MainCommand("Undo", [Keys.Control | Keys.Z], () => _envService.Undo(), () => !_isApplying && _envService.CanUndo && !FocusIsTextBox());
+        var redo = new MainCommand("Redo", [Keys.Control | Keys.Y], () => _envService.Redo(), () => !_isApplying && _envService.CanRedo && !FocusIsTextBox());
         // Ctrl+A selects every visible row; in the filter box it keeps its native select-all-text
         // meaning via the same focus guard as the other commands.
         var selectAll = new MainCommand("Select all", [Keys.Control | Keys.A], SelectAllRows, () => GetActiveGrid() is { } g && g.Rows.Count > 0 && !FocusIsTextBox());
         var focusFilter = new MainCommand("Focus filter", [Keys.Control | Keys.F], FocusFilter, () => ActiveFilter() is not null);
-        var acceptAllDrift = new MainCommand("Accept all live values", [], AcceptAllDrift, () => DriftedCount() > 0);
-        var revertAllDrift = new MainCommand("Revert all drifted", [], RevertAllDrift, () => DriftedCount() > 0);
+        var acceptAllDrift = new MainCommand("Accept all live values", [], AcceptAllDrift, () => !_isApplying && DriftedCount() > 0);
+        var revertAllDrift = new MainCommand("Revert all drifted", [], RevertAllDrift, () => !_isApplying && DriftedCount() > 0);
 
         // Menu-only commands: no toolbar button and no shortcut key, so the command surface stays
         // six buttons wide and the shortcut router is untouched.

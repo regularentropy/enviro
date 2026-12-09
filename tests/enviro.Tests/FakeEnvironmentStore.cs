@@ -26,6 +26,9 @@ internal sealed class FakeEnvironmentStore : IEnvironmentStore
     /// </summary>
     public List<(string Name, string? Value, EnvironmentalVariableType Type)> Writes { get; } = [];
 
+    /// <summary>How many times <see cref="BroadcastChange"/> (or a broadcasting <see cref="Write"/>) ran.</summary>
+    public int BroadcastCount { get; private set; }
+
     /// <summary>When set, every write throws it — the failed-write paths.</summary>
     public Exception? WriteError { get; set; }
 
@@ -41,13 +44,19 @@ internal sealed class FakeEnvironmentStore : IEnvironmentStore
     public IDictionary Read(EnvironmentalVariableType type) => live[type];
 
     /// <inheritdoc />
-    public void Write(string name, string? value, EnvironmentalVariableType type)
+    public void Write(string name, string? value, EnvironmentalVariableType type, bool broadcast = true)
     {
         if (WriteError is not null)
             throw WriteError;
 
         Writes.Add((name, value, type));
+
+        if (broadcast)
+            BroadcastCount++;
     }
+
+    /// <inheritdoc />
+    public void BroadcastChange() => BroadcastCount++;
 
     /// <summary>
     /// The value a name ended up with after the last write, or null when it was never written or
@@ -78,5 +87,8 @@ internal sealed class NullEnvironmentStore : IEnvironmentStore
     public IDictionary Read(EnvironmentalVariableType type) => Empty;
 
     /// <inheritdoc />
-    public void Write(string name, string? value, EnvironmentalVariableType type) { }
+    public void Write(string name, string? value, EnvironmentalVariableType type, bool broadcast = true) { }
+
+    /// <inheritdoc />
+    public void BroadcastChange() { }
 }

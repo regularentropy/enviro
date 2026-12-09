@@ -34,7 +34,16 @@ internal interface IEnvironmentStore
     /// <param name="name">The variable name.</param>
     /// <param name="value">The value, or null to remove the variable.</param>
     /// <param name="type">The scope to write in.</param>
-    void Write(string name, string? value, EnvironmentalVariableType type);
+    /// <param name="broadcast">
+    /// Whether to broadcast <c>WM_SETTINGCHANGE</c> immediately after the write. Batch callers
+    /// pass <c>false</c> per row and call <see cref="BroadcastChange"/> once at the end.
+    /// </param>
+    void Write(string name, string? value, EnvironmentalVariableType type, bool broadcast = true);
+
+    /// <summary>
+    /// Notifies top-level windows in the session that environment variables changed.
+    /// </summary>
+    void BroadcastChange();
 }
 
 /// <summary>
@@ -77,7 +86,7 @@ internal sealed class WindowsEnvironmentStore : IEnvironmentStore
     }
 
     /// <inheritdoc />
-    public void Write(string name, string? value, EnvironmentalVariableType type)
+    public void Write(string name, string? value, EnvironmentalVariableType type, bool broadcast = true)
     {
         ArgumentException.ThrowIfNullOrEmpty(name);
 
@@ -96,6 +105,13 @@ internal sealed class WindowsEnvironmentStore : IEnvironmentStore
             key.SetValue(name, value, kind);
         }
 
+        if (broadcast)
+            BroadcastChange();
+    }
+
+    /// <inheritdoc />
+    public void BroadcastChange()
+    {
         // Tell Explorer and other top-level windows to reload their environment block.
         _ = SendMessageTimeout(
             new IntPtr(HwndBroadcast),

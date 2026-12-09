@@ -110,4 +110,39 @@ public class EnvAdapterTests
         Assert.False(store.WasRemoved("X"));
         Assert.Equal("v1", store.ValueOf("Y"));
     }
+
+    [Fact]
+    public async Task ApplyAsync_broadcasts_once_for_an_entire_batch()
+    {
+        var env = new EnvService(new UndoHistory());
+        var store = new FakeEnvironmentStore();
+        var adapter = new EnvAdapter(env, new FakeLog(), store);
+
+        for (var i = 0; i < 10; i++)
+            env.User.Upsert($"ENVIRO_BATCH_{i}", $"val{i}", overwrite: true);
+
+        var result = await adapter.ApplyAsync();
+
+        Assert.True(result.Succeeded);
+        Assert.Equal(10, result.UserApplied);
+        Assert.Equal(10, store.Writes.Count);
+        Assert.Equal(1, store.BroadcastCount);
+        Assert.False(env.HasChanges());
+    }
+
+    [Fact]
+    public async Task ApplyAsync_with_no_pending_changes_does_not_write_or_broadcast()
+    {
+        var env = new EnvService(new UndoHistory());
+        var store = new FakeEnvironmentStore();
+        var adapter = new EnvAdapter(env, new FakeLog(), store);
+
+        var result = await adapter.ApplyAsync();
+
+        Assert.True(result.Succeeded);
+        Assert.Equal(0, result.UserApplied);
+        Assert.Equal(0, result.MachineApplied);
+        Assert.Empty(store.Writes);
+        Assert.Equal(0, store.BroadcastCount);
+    }
 }

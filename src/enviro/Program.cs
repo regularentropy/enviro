@@ -10,7 +10,6 @@ namespace enviro
 {
     internal static class Program
     {
-
         [STAThread]
         public static void Main()
         {
@@ -152,12 +151,6 @@ namespace enviro
             Application.Run(mainForm);
         }
 
-        /// <summary>
-        /// Detects the Velopack installed layout. Any error means portable mode — the app must
-        /// never fail to start over the detection — but the failure is recorded, because a wrong
-        /// layout silently changes what the update window tells the user.
-        /// </summary>
-        /// <param name="log">The startup log, already constructed before the container exists.</param>
         private static InstallMode DetectInstalledMode(IAppLog log) =>
             new(TryDetectInstalledLayout(AppContext.BaseDirectory, log));
 
@@ -178,13 +171,6 @@ namespace enviro
             }
         }
 
-        /// <summary>
-        /// True for the installed layout: Velopack's Update.exe exists, either next to our exe or
-        /// at the locator's updater path — a Setup.exe install runs from the `current` subfolder
-        /// while Update.exe sits at the install root, so the base directory alone is not enough.
-        /// A `.portable` marker next to the exe always wins: that zip is portable even when an
-        /// Update.exe happens to sit beside it.
-        /// </summary>
         internal static bool IsInstalledLayout(string baseDirectory, string? updateExePath)
         {
             if (File.Exists(Path.Combine(baseDirectory, ".portable")))
@@ -194,38 +180,15 @@ namespace enviro
                 || (updateExePath is { Length: > 0 } && File.Exists(updateExePath));
         }
 
-        /// <summary>
-        /// The file-system rule plus the locator's own verdict: Velopack only recognizes an
-        /// install when its manifest exists (<c>CurrentlyInstalledVersion</c> non-null). A
-        /// pack/publish directory drops Update.exe beside the exe without a manifest — files
-        /// alone would claim installed there and every check would fail NotInstalledException.
-        /// </summary>
-        /// <param name="baseDirectory">The app's base directory.</param>
-        /// <param name="updateExePath">The locator's updater path, or null.</param>
-        /// <param name="locatorRecognizesInstall">Whether the locator reports an installed version.</param>
         internal static bool IsInstalledLayout(string baseDirectory, string? updateExePath, bool locatorRecognizesInstall) =>
             locatorRecognizesInstall && IsInstalledLayout(baseDirectory, updateExePath);
 
-        /// <summary>
-        /// True for the portable layout — the same rule as <see cref="IsInstalledLayout"/>:
-        /// a `.portable` marker next to the exe, or no installed layout at all. Storage
-        /// (settings and log) follows this flag, so it can never disagree with the update mode.
-        /// </summary>
         internal static bool IsPortableLayout(string baseDirectory, string? updateExePath) =>
             !IsInstalledLayout(baseDirectory, updateExePath);
 
-        /// <summary>
-        /// <see cref="IsPortableLayout(string, string?)"/> with the locator's updater path.
-        /// A detection failure counts as portable, exactly like <see cref="DetectInstalledMode"/>:
-        /// the app must never fail to start over it.
-        /// </summary>
         internal static bool IsPortableLayout(string baseDirectory) =>
             !TryDetectInstalledLayout(baseDirectory, log: null);
 
-        /// <summary>
-        /// Applies the persisted theme before the first window exists.
-        /// </summary>
-        /// <param name="theme">The preference read from the settings.</param>
         private static void ApplyTheme(ThemePreference theme)
         {
             // The colour-mode API is experimental; the warning is suppressed here instead of

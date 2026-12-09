@@ -4,10 +4,6 @@ using Xunit;
 
 namespace enviro.Tests.Services;
 
-/// <summary>
-/// ConfigService takes an explicit config path through its internal constructor, so the tests
-/// run against a temp file instead of the real %APPDATA% one.
-/// </summary>
 public class ConfigServiceTests : TempDirTestBase
 {
     private readonly string _configPath;

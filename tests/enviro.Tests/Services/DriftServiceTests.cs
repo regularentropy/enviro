@@ -13,7 +13,6 @@ public class DriftServiceTests
     private static IEnvService EnvWith(List<EnvModel> user, List<EnvModel> machine) =>
         Workspace.EnvWith(user, machine);
 
-    /// <summary>A fake registry: one dictionary per scope, handed out by the injected store.</summary>
     private static DriftService NewService(IEnvService env, IDictionary user, IDictionary machine) =>
         new(env, new FakeEnvironmentStore { [EnvironmentalVariableType.User] = user, [EnvironmentalVariableType.Machine] = machine });
 

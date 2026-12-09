@@ -4,11 +4,6 @@ using Xunit;
 
 namespace enviro.Tests.Services;
 
-/// <summary>
-/// Covers the check paths: the installed one maps the feed's version and carries the handle a
-/// download needs, the portable one parses the GitHub latest release, and the release metadata
-/// lookup resolves the tag and falls back to the constructed page.
-/// </summary>
 public class UpdateCheckerTests
 {
     [Fact]

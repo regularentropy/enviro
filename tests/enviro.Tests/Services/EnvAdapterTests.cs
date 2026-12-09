@@ -5,11 +5,6 @@ using Xunit;
 
 namespace enviro.Tests.Services;
 
-/// <summary>
-/// Tests for the <see cref="EnvAdapter"/> apply run through the internal ApplyAndClean seam:
-/// batched list notifications and the O(1) rename-collision check. Every test writes through
-/// <see cref="FakeEnvironmentStore"/>, never the real user environment.
-/// </summary>
 public class EnvAdapterTests
 {
     [Fact]

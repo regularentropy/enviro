@@ -2,21 +2,8 @@ using System.Drawing.Imaging;
 
 namespace enviro.Static;
 
-/// <summary>
-/// Renders the app's monochrome logo in the active theme's ink colour.
-/// </summary>
-/// <remarks>
-/// The logo ships as black artwork with a transparent background, which disappears on the dark
-/// palette. Recolouring it keeps the alpha mask, so the anti-aliased edges of the pen-square stay
-/// smooth instead of turning into a hard silhouette.
-/// </remarks>
 internal static class ThemeArtwork
 {
-    /// <summary>
-    /// Returns a tinted copy of a monochrome, alpha-blended image drawn in <see cref="ThemePalette.Artwork"/>.
-    /// </summary>
-    /// <param name="source">The dark artwork to recolour; it is not modified.</param>
-    /// <returns>A new bitmap with the palette's ink colour and the source's alpha channel.</returns>
     public static Bitmap Tint(Image source)
     {
         var ink = ThemePalette.Artwork;
@@ -49,10 +36,6 @@ internal static class ThemeArtwork
         return tinted;
     }
 
-    /// <summary>
-    /// Tints the application logo for the active theme, assigns it to <paramref name="target"/>,
-    /// and disposes the tinted bitmap when <paramref name="owner"/> closes.
-    /// </summary>
     public static void ApplyLogo(PictureBox target, Form owner)
     {
         // The logo ships as black ink; recolour it for the active palette so it does not vanish on

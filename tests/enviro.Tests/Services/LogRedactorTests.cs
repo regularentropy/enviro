@@ -4,12 +4,6 @@ using Xunit;
 
 namespace enviro.Tests.Services;
 
-/// <summary>
-/// <see cref="LogRedactor"/> is the single place where everything headed for the log is
-/// scrubbed: user paths become placeholders, secrets in key=value pairs / URL query strings /
-/// long tokens are masked, control characters are escaped, records are capped, and exceptions
-/// are rendered without input-file fragments (<see cref="JsonException"/>).
-/// </summary>
 public class LogRedactorTests
 {
     private static string ProfilePath => Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);

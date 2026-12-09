@@ -8,10 +8,6 @@ namespace enviro;
 
 internal partial class MainForm
 {
-    /// Writes the variables the user keeps to a file they choose — JSON or .reg, picked by the
-    /// dialog's filter: the file matches the grid, and a row whose deletion is still pending is
-    /// not backed up.
-    /// </summary>
     private void ExportVariables()
     {
         var entries = _variableFiles.Entries(_variableFiles.Snapshot(_envService));
@@ -74,11 +70,6 @@ internal partial class MainForm
             $"{(review.SelectedEntries.Count == 1 ? "variable" : "variables")} to {Path.GetFileName(path)} ({(reg ? ".reg" : ".json")}).");
     }
 
-    /// <summary>
-    /// Merges the entry selection of a chosen file into the workspace: user entries always, machine
-    /// entries only when this session may write them. The rows are reviewed and applied like any
-    /// other edit; Apply writes the registry.
-    /// </summary>
     private static void AddVariableFileFilters(CommonFileDialog dialog)
     {
         dialog.Filters.Add(new CommonFileDialogFilter("JSON files", "*.json"));
@@ -144,12 +135,6 @@ internal partial class MainForm
         _log.Info($"Import from {Path.GetFileName(dialog.FileName)}: {summary}");
     }
 
-    /// <summary>
-    /// Merges one scope's selected entries; an empty selection does not touch the scope.
-    /// </summary>
-    /// <param name="scope">The scope to merge into.</param>
-    /// <param name="entries">The checked entries.</param>
-    /// <returns>What the merge did, or zero counts when no entry belonged to the scope.</returns>
     private ImportOutcome ImportSelected(
         EnvironmentalVariableType scope, IReadOnlyList<VariableFileEntry> entries)
     {
@@ -163,13 +148,6 @@ internal partial class MainForm
             : _envService.GetScope(scope).Import(selected);
     }
 
-    /// <summary>
-    /// Phrases one import for the transient status message, keeping it short enough for the strip.
-    /// </summary>
-    /// <param name="user">What the user scope's import did.</param>
-    /// <param name="machine">What the machine scope's import did (all skipped when it was gated).</param>
-    /// <param name="machineSkipped">Whether the machine section was skipped for lack of elevation.</param>
-    /// <returns>The message to show.</returns>
     private static string DescribeImport(ImportOutcome user, ImportOutcome machine, bool machineSkipped)
     {
         var added = user.Added + machine.Added;

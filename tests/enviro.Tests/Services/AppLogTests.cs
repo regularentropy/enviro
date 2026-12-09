@@ -3,13 +3,6 @@ using Xunit;
 
 namespace enviro.Tests.Services;
 
-/// <summary>
-/// <see cref="AppLog"/> against a temp dir: the real log under %APPDATA% must never be touched
-/// by tests, so the file path is injected. Redirecting APPDATA (Windows) / XDG_CONFIG_HOME
-/// (Linux) does not work for that — Windows resolves <see cref="Environment.SpecialFolder.ApplicationData"/>
-/// from the registry, not from the environment. Covers the G3 contract: logged text can never
-/// forge an additional entry line (control characters escaped), and rotation caps the file size.
-/// </summary>
 public class AppLogTests : TempDirTestBase
 {
     private readonly string _file;

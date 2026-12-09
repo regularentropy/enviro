@@ -5,31 +5,12 @@ using System.Text.RegularExpressions;
 
 namespace enviro.Static;
 
-/// <summary>
-/// Renders the Markdown body of a GitHub release as RTF, so the update dialog can show readable
-/// notes - bold headings, real bullets, clickable links - instead of raw markup or unformatted text.
-/// Only the constructs GitHub's generated notes use are handled; the result is RTF, not HTML.
-/// </summary>
 internal static partial class ReleaseNotesFormatter
 {
-    /// <summary>Shown when the release carries no body at all.</summary>
     private const string NoNotes = "No release notes were provided.";
 
-    /// <summary>
-    /// Upper bound on the notes that are rendered. The body arrives from the network, so the cost of
-    /// rendering it is bounded before the pass starts instead of after it has become a hang.
-    /// </summary>
     private const int MaxBodyLength = 32 * 1024;
 
-    /// <summary>
-    /// Renders a Markdown release body as a complete RTF document.
-    /// </summary>
-    /// <param name="markdown">The raw Markdown body returned by the GitHub API.</param>
-    /// <param name="fontName">The face of the box the notes are shown in.</param>
-    /// <param name="sizePoints">Body size in points, taken from that box so the notes scale with it.</param>
-    /// <param name="ink">The body text colour.</param>
-    /// <param name="link">The colour of a link.</param>
-    /// <returns>A complete RTF document, or the placeholder document when there are no notes.</returns>
     public static string ToRtf(string? markdown, string fontName, float sizePoints, Color ink, Color link)
     {
         var body = new StringBuilder();
@@ -90,15 +71,6 @@ internal static partial class ReleaseNotesFormatter
             + $@"\f0\fs{HalfPoints(sizePoints)}\cf1{body}}}";
     }
 
-    /// <summary>
-    /// Bounds and cleans the untrusted body before it is parsed: the length is capped, and control
-    /// characters other than a line break or a tab are dropped, because a raw NUL or a form feed
-    /// inside an RTF document is not text the reader should get.
-    /// </summary>
-    /// <remarks>
-    /// shortcut: the cap truncates the notes silently, upgrade to a "notes truncated" notice if real
-    /// release bodies ever approach it.
-    /// </remarks>
     private static string Sanitise(string markdown)
     {
         var text = markdown.Length > MaxBodyLength ? markdown[..MaxBodyLength] : markdown;
@@ -113,12 +85,6 @@ internal static partial class ReleaseNotesFormatter
         return clean.ToString();
     }
 
-    /// <summary>
-    /// Converts one line of inline Markdown into RTF, escaping the plain text around the styling.
-    /// </summary>
-    /// <param name="text">One line, with its block markers already removed.</param>
-    /// <param name="link">The colour of a link.</param>
-    /// <returns>The line as RTF.</returns>
     private static string Inline(string text, Color link)
     {
         var rtf = new StringBuilder(text.Length);
@@ -162,22 +128,12 @@ internal static partial class ReleaseNotesFormatter
         return rtf.ToString();
     }
 
-    /// <summary>
-    /// Renders a link as an RTF hyperlink field: a clickable label whose target is the URL.
-    /// </summary>
-    /// <param name="label">The text the reader sees.</param>
-    /// <param name="url">The address the field carries.</param>
-    /// <returns>The link as RTF; the second colour-table entry is the link colour.</returns>
     private static string Link(string label, string url)
     {
         var target = Escape(url.Replace("\"", string.Empty));
         return $@"{{\field{{\*\fldinst HYPERLINK ""{target}""}}{{\fldrslt{{\ul\cf2 {Escape(WebUtility.HtmlDecode(label))}}}}}}}";
     }
 
-    /// <summary>
-    /// Escapes text for RTF: the control characters, and every non-ASCII character as a signed
-    /// 16-bit \u escape followed by a substitute for readers that cannot render it.
-    /// </summary>
     private static string Escape(string text)
     {
         var rtf = new StringBuilder(text.Length);
@@ -203,24 +159,13 @@ internal static partial class ReleaseNotesFormatter
         return rtf.ToString();
     }
 
-    /// <summary>One palette colour as an RTF colour-table entry.</summary>
     private static string Colour(Color colour) => $@"\red{colour.R}\green{colour.G}\blue{colour.B}";
 
-    /// <summary>RTF font sizes are half-points, so a fractional point size is rounded to the nearest one.</summary>
     private static int HalfPoints(float sizePoints) => (int)MathF.Round(sizePoints * 2);
 
     [GeneratedRegex(@"<!--.*?-->", RegexOptions.Singleline)]
     private static partial Regex HtmlComment();
 
-    /// <summary>
-    /// Every inline construct at once, in one pass, so the plain text around them is escaped once.
-    /// The order inside the pattern is the order they are tried in: an image before a link, a break
-    /// before a bare tag, and emphasis last.
-    /// </summary>
-    /// <remarks>
-    /// shortcut: styling nested inside a link label or a bold span is dropped, upgrade when the
-    /// project's own notes start nesting emphasis.
-    /// </remarks>
     [GeneratedRegex(
         @"!\[(?<alt>[^\]]*)\]\([^)]*\)"
         + @"|\[(?<label>[^\]]+)\]\((?<url>[^)\s]+)(?:\s+""[^""]*"")?\)"
@@ -232,11 +177,9 @@ internal static partial class ReleaseNotesFormatter
         RegexOptions.IgnoreCase)]
     private static partial Regex InlineToken();
 
-    /// <summary>A horizontal rule; anything that is a bullet is matched by the bullet rule instead.</summary>
     [GeneratedRegex(@"^[ \t]{0,3}(?:(?:-[ \t]*){3,}|(?:\*[ \t]*){3,}|(?:_[ \t]*){3,})$")]
     private static partial Regex MarkdownRule();
 
-    /// <summary>ATX headings; a trailing " ##" sequence is dropped but a "C#" in the title is kept.</summary>
     [GeneratedRegex(@"^[ \t]{0,3}(?<hashes>#{1,6})[ \t]+(?<text>.+?)(?:[ \t]+#+)?[ \t]*$")]
     private static partial Regex MarkdownHeading();
 

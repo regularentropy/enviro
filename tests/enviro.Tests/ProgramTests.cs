@@ -2,11 +2,6 @@ using Xunit;
 
 namespace enviro.Tests;
 
-/// <summary>
-/// Covers the installed-vs-portable layout detection: a Setup.exe install runs from the
-/// `current` subfolder with Update.exe at the install root, so the base directory alone
-/// cannot decide — the locator's updater path can. A `.portable` marker always wins.
-/// </summary>
 public class ProgramTests() : TempDirTestBase("enviro-detect-")
 {
     [Theory]

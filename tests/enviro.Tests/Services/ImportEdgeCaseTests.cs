@@ -4,10 +4,6 @@ using Xunit;
 
 namespace enviro.Tests.Services;
 
-/// <summary>
-/// Import/export shapes a user can realistically produce by hand-editing the JSON file:
-/// wrong version, duplicate keys, unknown fields, case collisions, unicode, broken paths.
-/// </summary>
 public class ImportEdgeCaseTests : TempDirTestBase
 {
     private readonly FakeLog _log = new();
@@ -139,7 +135,6 @@ public class ImportEdgeCaseTests : TempDirTestBase
         Assert.Equal("x=y;z", scope.GetByName("A")!.Path);
     }
 
-    /// <summary>A row OLD=base pending-renamed to NEW=edited, as the workspace holds it.</summary>
     private static EnvScope RenamedScope()
     {
         var scope = new EnvScope(EnvironmentalVariableType.User, new UndoHistory());

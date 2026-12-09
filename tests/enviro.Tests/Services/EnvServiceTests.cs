@@ -4,11 +4,6 @@ using Xunit;
 
 namespace enviro.Tests.Services;
 
-/// <summary>
-/// Undo/redo over the real <see cref="EnvService"/>. The service reads the process environment on
-/// construction; on a test host both scopes simply start from whatever the host holds, and every
-/// test only touches names it created itself.
-/// </summary>
 public class EnvServiceTests
 {
     private static string UniqueName() => "ENVIRO_TEST_" + Guid.NewGuid().ToString("N");

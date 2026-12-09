@@ -3,10 +3,6 @@ using Xunit;
 
 namespace enviro.Tests.Services;
 
-/// <summary>
-/// Storage path selection: the portable layout keeps config and log inside the app folder's
-/// data\ subfolder; the installed layout keeps them under %APPDATA%\Enviro.
-/// </summary>
 public class StoragePathsTests() : TempDirTestBase("enviro-storage-")
 {
     [Fact]

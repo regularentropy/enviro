@@ -20,11 +20,6 @@ public class CorruptedPathServiceTests
     private static CorruptedPathService NewService(IEnvService env, bool enabled = true) =>
         new(env, new FakeConfig(enabled), new FakeLog());
 
-    /// <summary>
-    /// xunit v3 no longer installs a <see cref="SynchronizationContext"/> on the test thread (v2 did),
-    /// and <see cref="CorruptedPathService.RequestScan"/> refuses to scan without one. Installs a plain
-    /// context for the duration of a test, mimicking the WinForms UI thread.
-    /// </summary>
     private sealed class UiContext : IDisposable
     {
         private readonly SynchronizationContext? _previous;
@@ -150,10 +145,6 @@ public class CorruptedPathServiceTests
         Assert.False(removed.IsCorrupted);
     }
 
-    /// <summary>
-    /// A scope that counts how often its <see cref="IEnvScope.Rows"/> list was read, so a test can
-    /// assert that a burst of scan requests does not read the rows once per request.
-    /// </summary>
     private sealed class CountingScope : IEnvScope
     {
         private readonly BindingList<EnvModel> _rows = [];

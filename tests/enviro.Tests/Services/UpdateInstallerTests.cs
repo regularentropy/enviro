@@ -3,10 +3,6 @@ using Xunit;
 
 namespace enviro.Tests.Services;
 
-/// <summary>
-/// Covers staging, applying and discarding: the outcomes the callers switch on, and the portable
-/// null installer that makes "can I install here?" a capability instead of a flag.
-/// </summary>
 public class UpdateInstallerTests
 {
     [Fact]
@@ -189,8 +185,6 @@ public class UpdateInstallerTests
         Assert.Single(bed.Log.Entries);
     }
 
-    /// <summary>A check result for an announced version, as the checker would return it.</summary>
-    /// <param name="version">The announced version.</param>
     private static UpdateResponse Announcement(string version) =>
         new(version, "https://example.com/releases/tag/v" + version, "notes", "1.0.0", new FakeUpdateHandle(version));
 }

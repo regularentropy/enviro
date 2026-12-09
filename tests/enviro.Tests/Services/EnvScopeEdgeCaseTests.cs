@@ -4,10 +4,6 @@ using Xunit;
 
 namespace enviro.Tests.Services;
 
-/// <summary>
-/// Scope operations in the orders a user can reach them from the UI: double actions, no-op
-/// actions, case tricks. Each test pins whether the call records an undo step.
-/// </summary>
 public class EnvScopeEdgeCaseTests
 {
     private static (EnvScope Scope, UndoHistory History) NewScope()

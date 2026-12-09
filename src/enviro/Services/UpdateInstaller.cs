@@ -2,29 +2,16 @@ using enviro.Static;
 
 namespace enviro.Services;
 
-/// <summary>
-/// Stages, applies and discards updates through Velopack. In the portable layout there is no
-/// Update.exe to apply a package, so every operation is a no-op and <see cref="IsAvailable"/> is
-/// false — callers read the capability instead of asking which layout they are in.
-/// </summary>
-/// <param name="feeds">The feed every operation goes through; null in portable mode.</param>
-/// <param name="admin">The elevation check: an elevated process never stages or applies.</param>
-/// <param name="log">Where a refused staging or a failed operation is recorded.</param>
 internal sealed class VelopackInstaller(UpdateFeedProvider feeds, IAdminChecker admin, IAppLog log) : IUpdateInstaller
 {
-    /// <inheritdoc />
     public bool IsAvailable => feeds.IsInstalled;
 
-    /// <inheritdoc />
     public bool CanStage => feeds.IsInstalled && !admin.IsAdmin;
 
-    /// <inheritdoc />
     public bool HasPendingUpdate => feeds.Feed?.Staged is not null;
 
-    /// <inheritdoc />
     public string? PendingVersion => feeds.Feed?.Staged?.Version;
 
-    /// <inheritdoc />
     public async Task<string?> DownloadAsync(
         UpdateResponse update,
         IProgress<double> progress,
@@ -48,7 +35,6 @@ internal sealed class VelopackInstaller(UpdateFeedProvider feeds, IAdminChecker 
         return handle.Version;
     }
 
-    /// <inheritdoc />
     public UpdateOutcome ApplyAndRestart()
     {
         if (feeds.Feed is not { Staged: { } pending } feed)
@@ -74,7 +60,6 @@ internal sealed class VelopackInstaller(UpdateFeedProvider feeds, IAdminChecker 
         }
     }
 
-    /// <inheritdoc />
     public bool WaitExitThenApply()
     {
         if (feeds.Feed is not { Staged: { } pending } feed)
@@ -96,7 +81,6 @@ internal sealed class VelopackInstaller(UpdateFeedProvider feeds, IAdminChecker 
         }
     }
 
-    /// <inheritdoc />
     public UpdateOutcome DiscardPending()
     {
         if (feeds.Feed is not { } feed)

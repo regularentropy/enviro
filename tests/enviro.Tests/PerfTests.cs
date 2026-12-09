@@ -7,23 +7,12 @@ using Xunit;
 
 namespace enviro.Tests;
 
-/// <summary>
-/// Perf guards measure wall-clock milliseconds, so they run exclusively: a parallel test
-/// collection sharing the CPU (or triggering GCs) inflates the measured run past the bound
-/// without any algorithmic regression.
-/// </summary>
 [CollectionDefinition(Name, DisableParallelization = true)]
 public sealed class PerfGuardCollection
 {
     public const string Name = "Perf guards";
 }
 
-/// <summary>
-/// Headless perf guards for the q4opt.md hot paths (O2, O3). Timings are reported; the
-/// asserted bounds sit far below the measured quadratic baseline but far above the linear
-/// implementation, so a regression to per-item scans fails while CI noise never does.
-/// Baseline at 55ce858 (WSL): see docs/q4opt-baseline.md.
-/// </summary>
 [Collection(PerfGuardCollection.Name)]
 public class PerfTests(ITestOutputHelper output)
 {

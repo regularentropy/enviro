@@ -4,9 +4,6 @@ using enviro.Static;
 
 namespace enviro.Forms;
 
-/// <summary>
-/// Form used to create new entries
-/// </summary>
 internal partial class CreateForm : AbstractEntryForm
 {
     public CreateForm(IEnvScope scope, ICorruptedPathService corruption) : base(scope, corruption)
@@ -16,9 +13,6 @@ internal partial class CreateForm : AbstractEntryForm
 
     }
 
-    /// <summary>
-    /// Warns inline while the typed name already exists, instead of asking only on submit.
-    /// </summary>
     protected override string? CustomWarning()
     {
         var name = nameTextBox.Text.Trim();

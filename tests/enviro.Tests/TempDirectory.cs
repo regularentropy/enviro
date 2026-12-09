@@ -1,8 +1,5 @@
 namespace enviro.Tests;
 
-/// <summary>
-/// Creates a unique temporary directory for a test and deletes it recursively on disposal.
-/// </summary>
 public sealed class TempDirectory : IDisposable
 {
     public string Root { get; }
@@ -29,9 +26,6 @@ public sealed class TempDirectory : IDisposable
     }
 }
 
-/// <summary>
-/// Base class for test suites that need a per-test temporary directory cleaned up on disposal.
-/// </summary>
 public abstract class TempDirTestBase(string prefix = "enviro-tests-") : IDisposable
 {
     private readonly TempDirectory _temp = new(prefix);

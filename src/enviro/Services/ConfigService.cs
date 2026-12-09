@@ -10,18 +10,12 @@ internal interface IConfigService
     ConfigModel Config { get; }
     bool IsDirty { get; }
 
-    /// <summary>
-    /// Raised after a failed save, carrying the message to show; a surface reports it without a dialog.
-    /// </summary>
     event EventHandler<string>? SaveFailed;
 
     void Init();
     void Save();
 }
 
-/// <summary>
-/// Config service responsible for loading and saving config
-/// </summary>
 internal class ConfigService : IConfigService
 {
     public bool IsDirty { get; private set; } = false;
@@ -32,33 +26,16 @@ internal class ConfigService : IConfigService
 
     private readonly IAppLog _log;
 
-    /// <summary>
-    /// Where settings are written: under <c>%APPDATA%</c> for the installed layout (so a
-    /// read-only install folder can still save), in the app folder's <c>data</c> subfolder
-    /// for the portable one.
-    /// </summary>
     private readonly string ConfigPath;
 
-    /// <summary>
-    /// The location used before the current one: beside the exe for installed runs, under
-    /// <c>%APPDATA%</c> for portable runs adopting an installed config. Read once for
-    /// migration, never written.
-    /// </summary>
     private readonly string LegacyConfigPath;
 
-    /// <inheritdoc />
     public event EventHandler<string>? SaveFailed;
 
-    /// <param name="log">Where load and save failures are recorded.</param>
     public ConfigService(IAppLog log) : this(log, null)
     {
     }
 
-    /// <param name="log">Where load and save failures are recorded.</param>
-    /// <param name="configPath">An explicit config file path, or null to resolve it from the
-    /// detected layout; tests pass a temp path, which also skips layout detection (the Velopack
-    /// locator is unavailable there).</param>
-    /// <param name="legacyPath">An explicit adoption source, or null to resolve it from the layout.</param>
     internal ConfigService(IAppLog log, string? configPath, string? legacyPath = null)
     {
         _log = log;
@@ -74,10 +51,6 @@ internal class ConfigService : IConfigService
         Init();
     }
 
-    /// <summary>
-    /// Loads config, falling back to defaults when the file is missing, unreadable or invalid.
-    /// The defaults are marked dirty so the next save rewrites the broken file.
-    /// </summary>
     public void Init()
     {
         var loaded = Load(ConfigPath);
@@ -97,9 +70,6 @@ internal class ConfigService : IConfigService
         Config.PropertyChanged += OnConfigChanged;
     }
 
-    /// <summary>
-    /// Saves the config to the file
-    /// </summary>
     public void Save()
     {
         // The folder need not exist yet, and the log must not be what creates it.
@@ -119,10 +89,6 @@ internal class ConfigService : IConfigService
         IsDirty = false;
     }
 
-    /// <summary>
-    /// Reads one config file, or returns null when it is absent, unreadable or invalid.
-    /// </summary>
-    /// <param name="path">The file to read.</param>
     private ConfigModel? Load(string path)
     {
         try
@@ -152,10 +118,6 @@ internal class ConfigService : IConfigService
             ApplyLogLevel();
     }
 
-    /// <summary>
-    /// Pushes the persisted logging toggles into the log: both on is <see cref="LogLevel.Full"/>,
-    /// errors only is <see cref="LogLevel.Errors"/>, both off is <see cref="LogLevel.Off"/>.
-    /// </summary>
     private void ApplyLogLevel() =>
         _log.Level = Config switch
         {

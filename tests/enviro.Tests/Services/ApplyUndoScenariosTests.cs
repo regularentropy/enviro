@@ -4,11 +4,6 @@ using Xunit;
 
 namespace enviro.Tests.Services;
 
-/// <summary>
-/// Long interleaved scenarios over <see cref="Workspace"/>: edits, applies (MarkApplied), imports,
-/// deletes and undo/redo mixed in the nastiest orders. Every expected state below was traced through
-/// EnvScope.WriteFields/ApplyDelta by hand, including the reconciliation against the live baseline.
-/// </summary>
 public class ApplyUndoScenariosTests
 {
     [Fact]

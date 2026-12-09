@@ -5,10 +5,6 @@ using Xunit;
 
 namespace enviro.Tests.Static;
 
-/// <summary>
-/// AtomicFile owns the shared file-IO plumbing: the atomic write, the recoverable-IO
-/// predicate, the 64 MB variable-file cap and the variable-file error envelope.
-/// </summary>
 public class AtomicFileTests() : TempDirTestBase("enviro-atomic-")
 {
     private readonly FakeLog _log = new();

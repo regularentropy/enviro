@@ -3,27 +3,11 @@ using enviro.Models;
 using enviro.Services;
 using enviro.Static;
 
-/// <summary>
-/// Adapter interface for applying environmental variable changes to the system.
-/// </summary>
 internal interface IEnvAdapter
 {
-    /// <summary>
-    /// Applies all pending environmental variable changes to the system.
-    /// </summary>
-    /// <returns>What the run managed to write, and which row stopped it.</returns>
     Task<ApplyResult> ApplyAsync();
 }
 
-/// <summary>
-/// Outcome of one apply run. Rows are written and cleaned one at a time, so a failure
-/// leaves the rows written before it clean and the failing row (and everything after it) dirty.
-/// </summary>
-/// <param name="UserApplied">Rows written in the user scope.</param>
-/// <param name="MachineApplied">Rows written in the machine scope.</param>
-/// <param name="FailedScope">Scope of the row that threw, or null when nothing failed.</param>
-/// <param name="FailedModel">The row that threw, or null when nothing failed.</param>
-/// <param name="Error">Message of the exception that stopped the run, or null when nothing failed.</param>
 internal sealed record ApplyResult(
     int UserApplied,
     int MachineApplied,
@@ -31,21 +15,9 @@ internal sealed record ApplyResult(
     EnvModel? FailedModel,
     string? Error)
 {
-    /// <summary>
-    /// Whether every pending change was written.
-    /// </summary>
     public bool Succeeded => Error is null;
 }
 
-/// <summary>
-/// Adapter for applying environmental variable changes to the Windows registry.
-/// Handles creating, modifying, and deleting environmental variables.
-/// </summary>
-/// <param name="_es">The service managing environmental variables.</param>
-/// <param name="_log">Where a failed write is recorded.</param>
-/// <param name="store">
-/// The live environment the run writes into; injectable so tests never touch the real registry.
-/// </param>
 internal sealed class EnvAdapter(
     IEnvService _es,
     IAppLog _log,
@@ -64,12 +36,6 @@ internal sealed class EnvAdapter(
 
     private sealed record ScopePlan(IEnvScope Scope, List<PlannedWrite> Items);
 
-    /// <summary>
-    /// Applies all pending changes to the system environment variables.
-    /// User variables are always applied; machine variables are applied only when the machine
-    /// scope accepts mutations, i.e. when the process is elevated.
-    /// </summary>
-    /// <returns>The rows written per scope, and the row that stopped the run if one threw.</returns>
     public async Task<ApplyResult> ApplyAsync()
     {
         var plans = new List<ScopePlan>(2);
@@ -109,12 +75,6 @@ internal sealed class EnvAdapter(
         return new ApplyResult(userApplied, machineApplied, failedScope, failedModel, error);
     }
 
-    /// <summary>
-    /// Writes every pending row of one scope, cleaning each row as soon as it is written.
-    /// Stops at the first row that throws.
-    /// </summary>
-    /// <param name="scope">The scope whose pending rows are written.</param>
-    /// <returns>The number of rows written, plus the row and error message that stopped the run (if any).</returns>
     internal (int Applied, EnvModel? Failed, string? Error) ApplyAndClean(IEnvScope scope)
     {
         var items = PlanScope(scope);
@@ -185,17 +145,7 @@ internal sealed class EnvAdapter(
                 if (model.State != state)
                     continue;
 
-                // A renamed row was never written under its new name, so the key to remove is
-                // the original one. Windows keys are case-insensitive, so a case-only rename
-                // (Path -> PATH) is not a rename at all: removing the "old" key would delete
-                // the same live value the write below puts back, and a failed write would
-                // leave the variable gone. The removal is skipped when another row now holds
-                // that name: with chained renames the other row's write owns the key, and
-                // deleting it here would drop the value that write just put there. The O(1)
-                // count lookup covers that: a count of zero means no other pending row holds
-                // the name, so the old key is safely removable. The row itself is never its
-                // own bucket, because a row whose name equals its original name is excluded
-                // by the SameName guard.
+                // Only remove OriginalName when it differs case-insensitively and no other pending row now owns it.
                 string? oldKeyToRemove = null;
                 if (state != EnvironmentalVariableState.Added
                     && !EnvModel.SameName(model.OriginalName, model.Name)
@@ -270,17 +220,6 @@ internal sealed class EnvAdapter(
         });
     }
 
-    /// <summary>
-    /// Writes a renamed row's original key back with its original value, after the write under the
-    /// new name failed and the old key had already been removed.
-    /// </summary>
-    /// <remarks>
-    /// Best effort: the run is already failing and the row stays dirty, so a failed restore is only
-    /// logged and never replaces the original failure.
-    /// </remarks>
-    /// <param name="originalName">The renamed row's original variable name.</param>
-    /// <param name="originalPath">The renamed row's original variable value.</param>
-    /// <param name="type">The scope the row belongs to.</param>
     private void RestoreOldKey(string originalName, string originalPath, EnvironmentalVariableType type)
     {
         try

@@ -6,68 +6,23 @@ using System.Text;
 
 namespace enviro.Factories;
 
-/// <summary>
-/// Factory interface for creating DataGridView instances for environmental variables.
-/// </summary>
 internal interface IEnvGridFactory
 {
-    /// <summary>
-    /// Creates a configured DataGridView for the specified environmental variable type.
-    /// </summary>
-    /// <param name="tab">The type of environmental variable (User or Machine).</param>
-    /// <returns>A configured DataGridView instance.</returns>
     DataGridView Create(EnvironmentalVariableType tab);
 
-    /// <summary>
-    /// Connects a filter box and a match-count label to the grid. The grid hides rows whose name
-    /// and value do not contain the filter text (case-insensitive), re-applies the filter after
-    /// every list change and sort, and writes "N of M shown" (or "No matches") onto the label.
-    /// </summary>
-    /// <param name="grid">The grid to filter.</param>
-    /// <param name="filter">The text box that supplies the filter text.</param>
-    /// <param name="count">The label that shows how many rows the current filter keeps visible.</param>
     void AttachFilter(DataGridView grid, TextBox filter, Label count);
 
-    /// <summary>
-    /// The filter box connected to a grid.
-    /// </summary>
-    /// <param name="grid">The grid whose filter box should be returned.</param>
-    /// <returns>The filter box attached through <see cref="AttachFilter"/>, or null when there is none.</returns>
     TextBox? FilterOf(DataGridView grid);
 
-    /// <summary>
-    /// Clears every attached filter box, showing all rows again.
-    /// </summary>
     void ClearFilters();
 
-    /// <summary>
-    /// Shows only drifted rows on a grid. Combined with the filter text, so both restrictions can
-    /// be active at once.
-    /// </summary>
-    /// <param name="grid">The grid to filter.</param>
-    /// <param name="on">True to show only drifted rows, false to clear the restriction.</param>
     void SetDriftOnly(DataGridView grid, bool on);
 
-    /// <summary>
-    /// Whether a grid currently shows drifted rows only.
-    /// </summary>
-    /// <param name="grid">The grid whose flag should be returned.</param>
-    /// <returns>True when the grid shows drifted rows only.</returns>
     bool DriftOnlyOf(DataGridView grid);
 
-    /// <summary>
-    /// Applies a persisted sort to a grid without toggling: sorts the scope's rows by the given
-    /// property, sets that column's sort glyph and re-applies the filter.
-    /// </summary>
-    /// <param name="grid">The grid whose sort should be restored.</param>
-    /// <param name="propertyName">The bound model property to sort by.</param>
-    /// <param name="descending">Whether the sort is descending.</param>
     void RestoreSort(DataGridView grid, string propertyName, bool descending);
 }
 
-/// <summary>
-/// Factory for creating and configuring DataGridView instances for displaying environmental variables.
-/// </summary>
 internal sealed class EnvGridFactory : IEnvGridFactory
 {
     private const string StateIndicatorColumnName = "StateIndicator";
@@ -95,13 +50,6 @@ internal sealed class EnvGridFactory : IEnvGridFactory
     // count only costs one harmless re-show walk — a stale 0 can never skip a needed hide.
     private readonly Dictionary<DataGridView, int> _hiddenRows = [];
 
-    /// <summary>
-    /// Initializes a new instance of the <see cref="EnvGridFactory"/> class.
-    /// </summary>
-    /// <param name="envService">The service for managing environmental variables.</param>
-    /// <param name="actionFactory">The factory for creating action forms.</param>
-    /// <param name="contextMenuFactory">The factory for creating context menus.</param>
-    /// <param name="corruption">The service that owns the corrupted-path overlay.</param>
     public EnvGridFactory(IEnvService envService, IActionFactory<EnvModel> actionFactory, IContextMenuFactory contextMenuFactory, ICorruptedPathService corruption)
     {
         env = envService;
@@ -110,12 +58,6 @@ internal sealed class EnvGridFactory : IEnvGridFactory
         _corruption = corruption;
     }
 
-    /// <summary>
-    /// Creates a DataGridView configured for displaying and editing environmental variables.
-    /// Includes event handlers for double-click editing, corrupted variable check, right-click context menu, and cell formatting.
-    /// </summary>
-    /// <param name="tab">The type of environmental variable (User or Machine).</param>
-    /// <returns>A fully configured DataGridView instance.</returns>
     public DataGridView Create(EnvironmentalVariableType tab)
     {
         DataGridView grid = new()
@@ -188,12 +130,7 @@ internal sealed class EnvGridFactory : IEnvGridFactory
                 && e.PropertyDescriptor?.Name is nameof(EnvModel.IsCorrupted) or nameof(EnvModel.State)
                     or nameof(EnvModel.IsDrifted) or nameof(EnvModel.LiveValue))
             {
-                // Overlay-only write: State, IsCorrupted and the drift overlay have no bound
-                // column, so DataGridView repaints no cell for them and the row keeps its old
-                // colour until something else invalidates the grid. Visibility depends on these
-                // properties only under drift-only, so the filter re-runs only then (the #0005
-                // current-row guard inside ApplyFilter still applies on that path); structural
-                // changes and Name/Path edits below always take the full synchronous filter.
+                // Overlay-only properties have no bound column, so force a repaint; only drift-only affects visibility.
                 if (DriftOnlyOf(grid))
                     ApplyFilter(grid);
 
@@ -202,10 +139,7 @@ internal sealed class EnvGridFactory : IEnvGridFactory
                 if (e.NewIndex >= 0 && e.NewIndex < grid.Rows.Count)
                     grid.InvalidateRow(e.NewIndex);
 
-                // No scan for overlay writes: a state change carries no new value, and the drift
-                // properties never ask for one either — DriftService runs on its own triggers,
-                // never as a reaction to its own overlay writes. A reset or restore still
-                // reaches the scan through its Name/Path changes below.
+                // Overlay/drift updates don't change values, so skip rescanning; DriftService has its own triggers.
                 return;
             }
 
@@ -344,12 +278,6 @@ internal sealed class EnvGridFactory : IEnvGridFactory
         return grid;
     }
 
-    /// <summary>
-    /// Connects a filter box and its match-count label to the grid and applies the current text immediately.
-    /// </summary>
-    /// <param name="grid">The grid to filter.</param>
-    /// <param name="filter">The text box that supplies the filter text.</param>
-    /// <param name="count">The label that shows how many rows the current filter keeps visible.</param>
     public void AttachFilter(DataGridView grid, TextBox filter, Label count)
     {
         _filters[grid] = filter;
@@ -371,17 +299,8 @@ internal sealed class EnvGridFactory : IEnvGridFactory
             () => DriftOnlyOf(grid));
     }
 
-    /// <summary>
-    /// The filter box connected to a grid; the mapping is owned here, so the shell never has to
-    /// find the box by control type.
-    /// </summary>
-    /// <param name="grid">The grid whose filter box should be returned.</param>
-    /// <returns>The filter box attached through <see cref="AttachFilter"/>, or null when there is none.</returns>
     public TextBox? FilterOf(DataGridView grid) => _filters.GetValueOrDefault(grid);
 
-    /// <summary>
-    /// Clears every attached filter box, showing all rows again.
-    /// </summary>
     public void ClearFilters()
     {
         foreach (var grid in _filters.Keys)
@@ -395,17 +314,14 @@ internal sealed class EnvGridFactory : IEnvGridFactory
         }
     }
 
-    /// <inheritdoc/>
     public void SetDriftOnly(DataGridView grid, bool on)
     {
         _driftOnly[grid] = on;
         ApplyFilter(grid);
     }
 
-    /// <inheritdoc/>
     public bool DriftOnlyOf(DataGridView grid) => _driftOnly.GetValueOrDefault(grid);
 
-    /// <inheritdoc/>
     public void RestoreSort(DataGridView grid, string propertyName, bool descending)
     {
         var column = grid.Columns.Cast<DataGridViewColumn>()
@@ -423,12 +339,6 @@ internal sealed class EnvGridFactory : IEnvGridFactory
         ApplyFilter(grid);
     }
 
-    /// <summary>
-    /// Hides the rows the filter text and the drift-only flag exclude. The bound list itself is
-    /// never touched, so sorting and change tracking are unaffected. The selection is kept on a
-    /// visible row; when nothing matches, the current cell is cleared.
-    /// </summary>
-    /// <param name="grid">The grid whose filter should be applied.</param>
     private static void DisposeOnClose(ContextMenuStrip menu, DataGridView grid) =>
         menu.Closed += (_, _) =>
         {
@@ -477,14 +387,6 @@ internal sealed class EnvGridFactory : IEnvGridFactory
         UpdateFilterCount(grid, text, driftOnly, visible);
     }
 
-    /// <summary>
-    /// Writes the match count onto the filter row's label: empty while no restriction is active,
-    /// "No matches" when the filter hides everything, otherwise "N of M shown".
-    /// </summary>
-    /// <param name="grid">The grid whose count label should be updated.</param>
-    /// <param name="text">The trimmed filter text.</param>
-    /// <param name="driftOnly">Whether the drift-only restriction is active.</param>
-    /// <param name="visible">Rows still visible, tallied by the filter walk that calls this.</param>
     private void UpdateFilterCount(DataGridView grid, string text, bool driftOnly, int visible)
     {
         if (_filterCounts.GetValueOrDefault(grid) is not { } count)
@@ -499,11 +401,6 @@ internal sealed class EnvGridFactory : IEnvGridFactory
         count.Text = ControlHelper.FormatMatchCount(visible, grid.Rows.Count);
     }
 
-    /// <summary>
-    /// The indicator column's glyph in words, so a row's state reads without the legend tooltip.
-    /// </summary>
-    /// <param name="model">The row's model.</param>
-    /// <returns>The tooltip text, or an empty string for an unchanged, unmarked row.</returns>
     private static string DescribeState(EnvModel model)
     {
         if (model.IsCorrupted)
@@ -518,13 +415,6 @@ internal sealed class EnvGridFactory : IEnvGridFactory
         };
     }
 
-    /// <summary>
-    /// Breaks a long tooltip line at a path separator or space so the native tooltip does not draw
-    /// a PATH value as one screen-wide line.
-    /// </summary>
-    /// <param name="text">The tooltip text, possibly multi-line already.</param>
-    /// <param name="width">The maximum characters per line.</param>
-    /// <returns>The text with lines no longer than <paramref name="width"/> characters.</returns>
     internal static string WrapToolTip(string text, int width = 64)
     {
         if (text.Length <= width)

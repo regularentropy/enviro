@@ -182,13 +182,6 @@ internal partial class MainForm : Form
         optionsToolStripMenuItem.DropDownItems.Add(CreateUpdateCheckToggle());
     }
 
-    /// <summary>
-    /// Asks what to do with unapplied changes before the window closes.
-    /// </summary>
-    /// <remarks>
-    /// The close attempt is always cancelled first, so the window only closes once the
-    /// user's choice is known (and, for "Yes", only after the apply succeeds).
-    /// </remarks>
     protected override async void OnFormClosing(FormClosingEventArgs e)
     {
         base.OnFormClosing(e);
@@ -234,14 +227,6 @@ internal partial class MainForm : Form
         Close();
     }
 
-    /// <summary>
-    /// Applies the bounds passed by an elevation restart when they still fit one screen;
-    /// every other launch centres the window.
-    /// </summary>
-    /// <remarks>
-    /// The values live only in this process's command line, so they cannot survive a reboot or
-    /// leak into a later ordinary launch.
-    /// </remarks>
     private void ApplyElevationWindowGeometry()
     {
         var workingAreas = Screen.AllScreens.Select(screen => screen.WorkingArea);
@@ -278,10 +263,6 @@ internal partial class MainForm : Form
         return true;
     }
 
-    /// <summary>
-    /// Applies the persisted per-scope view state once the tabs exist: the active tab, each
-    /// grid's filter text and each grid's sort.
-    /// </summary>
     private void RestorePersistedView()
     {
         AllTab.SelectedIndex = Math.Clamp(_configService.Config.ActiveTab, 0, AllTab.TabPages.Count - 1);
@@ -298,10 +279,6 @@ internal partial class MainForm : Form
         UpdateActionState();
     }
 
-    /// <summary>
-    /// Writes the window bounds, active tab, filter texts and sorts into the config; the exit
-    /// hook saves the dirty config when the application ends.
-    /// </summary>
     private void PersistViewState()
     {
         var bounds = WindowGeometry.CurrentBounds(this, out var maximized);
@@ -336,20 +313,11 @@ internal partial class MainForm : Form
         }
     }
 
-    /// <summary>
-    /// The persisted filter text of one scope.
-    /// </summary>
-    /// <param name="type">The scope whose filter is read.</param>
     private string FilterFor(EnvironmentalVariableType type) =>
         type == EnvironmentalVariableType.User
             ? _configService.Config.UserFilter
             : _configService.Config.MachineFilter;
 
-    /// <summary>
-    /// Writes one scope's filter text into the config.
-    /// </summary>
-    /// <param name="type">The scope whose filter is written.</param>
-    /// <param name="value">The filter text to persist.</param>
     private void SetFilter(EnvironmentalVariableType type, string value)
     {
         if (type == EnvironmentalVariableType.User)
@@ -358,20 +326,11 @@ internal partial class MainForm : Form
             _configService.Config.MachineFilter = value;
     }
 
-    /// <summary>
-    /// The persisted sort of one scope, or null when its grid is in list order.
-    /// </summary>
-    /// <param name="type">The scope whose sort is read.</param>
     private SortPreference? SortFor(EnvironmentalVariableType type) =>
         type == EnvironmentalVariableType.User
             ? _configService.Config.UserSort
             : _configService.Config.MachineSort;
 
-    /// <summary>
-    /// Writes one scope's sort into the config.
-    /// </summary>
-    /// <param name="type">The scope whose sort is written.</param>
-    /// <param name="value">The sort to persist, or null for list order.</param>
     private void SetSort(EnvironmentalVariableType type, SortPreference? value)
     {
         if (type == EnvironmentalVariableType.User)
@@ -380,9 +339,6 @@ internal partial class MainForm : Form
             _configService.Config.MachineSort = value;
     }
 
-    /// <summary>
-    /// Re-reads both scopes from the system, discarding pending edits only after confirmation.
-    /// </summary>
     private void RefreshEntryClicked(object? sender, EventArgs e)
     {
         if (_envService.HasChanges())
@@ -424,16 +380,9 @@ internal partial class MainForm : Form
         UpdateActionState();
     }
 
-    /// <summary>
-    /// The grid of the currently selected tab.
-    /// </summary>
     private DataGridView? GetActiveGrid() =>
         AllTab.SelectedTab?.Controls.OfType<DataGridView>().FirstOrDefault();
 
-
-    /// <summary>
-    /// Writes the summarised workspace state onto the status-strip labels.
-    /// </summary>
     private void UpdateStatusStrip()
     {
         var status = StatusPresenter.Describe(
@@ -463,7 +412,6 @@ internal partial class MainForm : Form
             RowActionHelper.Create(grid, _envService, _entryFormFactory);
     }
 
-    /// <summary>
     private void EditEntryClicked(object? sender, EventArgs e)
     {
         if (GetActiveGrid() is { } grid)
@@ -475,7 +423,6 @@ internal partial class MainForm : Form
         if (GetActiveGrid() is { } grid)
             RowActionHelper.Delete(grid, _envService, _undoHistory);
     }
-
 
     private async void Apply(object sender, EventArgs e)
     {
@@ -528,16 +475,9 @@ internal partial class MainForm : Form
 
     private void OnConfigSaveFailed(object? sender, string message) => ShowTransientStatus(message);
 
-    /// <summary>
-    /// The number of drifted rows across both scopes; drives the bulk drift commands.
-    /// </summary>
     private int DriftedCount() =>
         StateCounter.CountDrifted(_envService.User) + StateCounter.CountDrifted(_envService.Machine);
 
-    /// <summary>
-    /// Takes the live registry value of every drifted row into the workspace as its new
-    /// baseline, in one undo step.
-    /// </summary>
     private void AcceptAllDrift()
     {
         using var batch = _undoHistory.BeginBatch();
@@ -559,10 +499,6 @@ internal partial class MainForm : Form
             : $"Accepted the live values of {count} variables.");
     }
 
-    /// <summary>
-    /// Writes every drifted row's baseline back to the registry. Rows in a scope this session
-    /// must not mutate are refused individually and reported in the summary.
-    /// </summary>
     private async void RevertAllDrift()
     {
         if (_isApplying)
@@ -585,18 +521,8 @@ internal partial class MainForm : Form
                 : $"Reverted {reverted} drifted variables.");
     }
 
-    /// <summary>
-    /// Refreshes the command enablement when the undo/redo stacks change.
-    /// </summary>
     private void OnUndoStackChanged(object? sender, EventArgs e) => UpdateActionState();
 
-    /// <summary>
-    /// Schedules one <see cref="UpdateActionState"/> per message-pump cycle: list and selection
-    /// bursts (a drift check, an apply, a bulk select) request it many times, but only the first
-    /// request posts a recompute and the rest are absorbed. Before the handle exists there is no
-    /// pump yet, so constructor-time events stay synchronous. Only the UI enablement is delayed —
-    /// service-state reads (<c>HasChanges</c> and friends) never go through here.
-    /// </summary>
     private void ScheduleUpdateActionState()
     {
         if (IsDisposed || Disposing)
@@ -626,10 +552,6 @@ internal partial class MainForm : Form
         });
     }
 
-    /// <summary>
-    /// Shows a message in the status strip for a few seconds instead of a modal dialog.
-    /// </summary>
-    /// <param name="message">The message to show.</param>
     private void ShowTransientStatus(string message)
     {
         applyStatusLabel.Text = message;
@@ -637,14 +559,6 @@ internal partial class MainForm : Form
         _applyStatusTimer.Start();
     }
 
-    /// <summary>
-    /// Requests the first corrupted-path scan once the window is up.
-    /// </summary>
-    /// <remarks>
-    /// The grid asks for a scan while it is created, which happens in the constructor, before
-    /// <c>Application.Run</c> pumps messages — that request can be lost, leaving the overlay empty
-    /// until something else asks again. This one is issued on the UI thread inside the running loop.
-    /// </remarks>
     protected override void OnShown(EventArgs e)
     {
         base.OnShown(e);
@@ -733,9 +647,6 @@ internal partial class MainForm : Form
             _ = NotifyAboutUpdateOnStartupAsync();
     }
 
-    /// <summary>
-    /// Stops the transient-status timer when the window goes away.
-    /// </summary>
     protected override void OnFormClosed(FormClosedEventArgs e)
     {
         PersistViewState();

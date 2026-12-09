@@ -4,11 +4,6 @@ using Xunit;
 
 namespace enviro.Tests.Services;
 
-/// <summary>
-/// Apply runs through the real <see cref="ApplyCoordinator"/> with a fake adapter that mimics
-/// EnvAdapter's order (per scope: Deleted, Modified, Added; user scope first) and cleans each
-/// written row through <see cref="IEnvScope.MarkApplied"/>, exactly like the real one.
-/// </summary>
 public class ApplyCoordinatorTests
 {
     private sealed class FakeAdapter(IEnvService env, EnvModel? failOn = null) : IEnvAdapter

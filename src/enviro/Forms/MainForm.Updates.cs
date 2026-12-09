@@ -21,13 +21,6 @@ internal partial class MainForm
     // UpdateForm from stacking on it, and two windows from downloading into the same packages dir.
     private bool _updateFormOpen;
 
-    /// <summary>
-    /// Arms Update.exe for the staged update and exits the process, which lets Update.exe apply
-    /// the package and relaunch. Exits only when arming succeeded — a failed arm leaves the app
-    /// running — and sets <see cref="_isRestarting"/> only then, so OnFormClosing skips the
-    /// unsaved-changes prompt exactly once for this exit.
-    /// </summary>
-    /// <returns>False when the restart could not be started and the app keeps running.</returns>
     private bool RestartForUpdate()
     {
         if (!_installer.WaitExitThenApply())
@@ -119,12 +112,6 @@ internal partial class MainForm
         }
     }
 
-    /// <summary>
-    /// Marks an update check as in flight, unless one already runs or the update window is up.
-    /// The startup and menu paths share the flag, so neither can race the other into a second
-    /// update window; both run on the UI thread only, so a plain bool is enough.
-    /// </summary>
-    /// <returns>True when the caller owns the check and must call <see cref="EndUpdateCheck"/>.</returns>
     private bool TryBeginUpdateCheck()
     {
         if (_updateCheckInFlight || _updateFormOpen)
@@ -134,16 +121,8 @@ internal partial class MainForm
         return true;
     }
 
-    /// <summary>
-    /// Releases the check-in-flight mark a caller took with <see cref="TryBeginUpdateCheck"/>.
-    /// </summary>
     private void EndUpdateCheck() => _updateCheckInFlight = false;
 
-    /// <summary>
-    /// Reports one failed update check: no connection and a missing repository are Info entries,
-    /// every other failure is an Error; the dialog text names the cause.
-    /// </summary>
-    /// <param name="ex">The exception the check threw.</param>
     private void ReportUpdateCheckFailure(Exception ex)
     {
         switch (ex)
@@ -172,15 +151,6 @@ internal partial class MainForm
         }
     }
 
-    /// <summary>
-    /// Checks for an update once the window is up and, when one exists that the user has not
-    /// ignored, opens the update window and shows the clickable status-strip label. The window
-    /// is shown on every start while such an update exists; only "Ignore this update" silences
-    /// it, and only until a newer release appears. Any failure is silent here — the menu check
-    /// stays available and startup never shows an error. A shell that closed while the check
-    /// ran is skipped quietly, and a check already in flight (or an open update window) makes
-    /// this one return without doing anything.
-    /// </summary>
     private async Task NotifyAboutUpdateOnStartupAsync()
     {
         // Fire-and-forget: when a check from the menu (or an open update window) is already in
@@ -241,11 +211,6 @@ internal partial class MainForm
         }
     }
 
-    /// <summary>
-    /// Shows that an update is known in the status strip and makes its label open the window, so
-    /// the indication does not disappear with the window that announced it.
-    /// </summary>
-    /// <param name="update">The update to announce.</param>
     private void ShowUpdateAvailable(UpdateResponse update)
     {
         _startupUpdate = update;
@@ -254,12 +219,6 @@ internal partial class MainForm
         updateStatusLabel.Visible = true;
     }
 
-    /// <summary>
-    /// Opens the update window for <paramref name="update"/>; the ignore action in it records
-    /// the version so the startup check stays quiet until a newer one exists.
-    /// </summary>
-    /// <param name="update">The update to show.</param>
-    /// <param name="owner">The window to centre on, or null for the default.</param>
     private void ShowUpdateForm(UpdateResponse update, IWin32Window? owner = null)
     {
         // ShowDialog pumps the message loop, so the status-label click or a second check's tail
@@ -296,12 +255,6 @@ internal partial class MainForm
             Application.Exit();
     }
 
-    /// <summary>
-    /// Records that the user does not want to hear about <paramref name="response"/>'s version
-    /// again: the tag is saved immediately so the choice survives a crash, and the strip
-    /// indicator for it is hidden. Only a newer release (a different tag) is announced again.
-    /// </summary>
-    /// <param name="update">The update the user ignored.</param>
     private void IgnoreUpdate(UpdateResponse update)
     {
         _configService.Config.IgnoredUpdateTag = update.Tag;

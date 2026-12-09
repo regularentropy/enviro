@@ -2,10 +2,6 @@ using enviro.Services;
 
 namespace enviro.Tests;
 
-/// <summary>
-/// An <see cref="IAppLog"/> that records everything in memory: tests must never write the real
-/// log. <see cref="Infos"/> holds just the audit entries, so a test can assert on them alone.
-/// </summary>
 internal sealed class FakeLog : IAppLog
 {
     public string FilePath => string.Empty;

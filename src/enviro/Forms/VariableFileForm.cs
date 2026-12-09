@@ -3,29 +3,13 @@ using enviro.Static;
 
 namespace enviro.Forms;
 
-/// <summary>
-/// Which way the variable file is travelling; decides the wording and which columns apply.
-/// </summary>
 internal enum VariableFileDirection
 {
-    /// <summary>
-    /// The workspace is written to a file: every entry starts selected, and a cleared entry is
-    /// omitted from the file.
-    /// </summary>
     Export,
 
-    /// <summary>
-    /// The file is merged into the workspace: an overwrite starts unselected, and invalid or
-    /// elevation-gated entries cannot be selected.
-    /// </summary>
     Import,
 }
 
-/// <summary>
-/// Modal review of the entries an export or import would carry: one checkable row per variable,
-/// grouped by scope, with the import comparison in the status column. It only chooses entries; the
-/// caller keeps the merge, the file write and the Apply rule.
-/// </summary>
 internal sealed partial class VariableFileForm : Form
 {
     private readonly IReadOnlyList<VariableFileEntry> _entries;
@@ -49,9 +33,6 @@ internal sealed partial class VariableFileForm : Form
     // releases it with the rest of the components.
     private readonly DebouncedGridFilter _filterTimer;
 
-    /// <param name="title">The window title, e.g. "Export variables".</param>
-    /// <param name="direction">Whether the entries travel to a file or into the workspace.</param>
-    /// <param name="entries">The entries to review, in display order.</param>
     public VariableFileForm(string title, VariableFileDirection direction, IReadOnlyList<VariableFileEntry> entries)
     {
         _entries = entries;
@@ -117,14 +98,8 @@ internal sealed partial class VariableFileForm : Form
         UpdateAcceptState();
     }
 
-    /// <summary>
-    /// The entries the user kept, in display order. Empty until the window is accepted.
-    /// </summary>
     public IReadOnlyList<VariableFileEntry> SelectedEntries { get; private set; } = [];
 
-    /// <summary>
-    /// One grid row per entry, with its comparison and its default selection.
-    /// </summary>
     private void FillGrid()
     {
         entriesGrid.Rows.Clear();
@@ -156,25 +131,14 @@ internal sealed partial class VariableFileForm : Form
         }
     }
 
-    /// <summary>
-    /// Whether the entry starts checked: on export everything does; on import only what changes
-    /// nothing (new or identical) is pre-selected, so replacing a value is opt-in.
-    /// </summary>
     private bool IsSelectedByDefault(VariableFileEntry entry) =>
         _direction == VariableFileDirection.Export
         || entry.Status is VariableFileEntryStatus.New or VariableFileEntryStatus.Unchanged;
 
-    /// <summary>
-    /// Whether the entry may be checked at all. A skipped entry would be discarded by the merge and
-    /// an elevation-gated one cannot be written, so both are disabled.
-    /// </summary>
     private bool IsSelectable(VariableFileEntry entry) =>
         _direction == VariableFileDirection.Export
         || entry.Status is not (VariableFileEntryStatus.Skipped or VariableFileEntryStatus.MachineSkipped);
 
-    /// <summary>
-    /// The status column's text; empty on an export review.
-    /// </summary>
     private static string DescribeStatus(VariableFileEntryStatus? status) => status switch
     {
         VariableFileEntryStatus.New => "New",
@@ -185,13 +149,6 @@ internal sealed partial class VariableFileForm : Form
         _ => string.Empty,
     };
 
-    /// <summary>
-    /// Colours the status the way the main grid colours a change, from the active theme palette:
-    /// green for a new row, yellow for one it replaces, the grid background for anything that is
-    /// not carried.
-    /// </summary>
-    /// <param name="cell">The status cell to style.</param>
-    /// <param name="status">The entry's status.</param>
     private static void StyleStatus(DataGridViewCell cell, VariableFileEntryStatus? status)
     {
         cell.Style.BackColor = ThemePalette.FileStatusBackground(status);
@@ -202,21 +159,12 @@ internal sealed partial class VariableFileForm : Form
             cell.Style.ForeColor = ThemePalette.MutedText;
     }
 
-    /// <summary>
-    /// Commits a checkbox click at once, so <see cref="GridCellValueChanged"/> sees the new value
-    /// without the cell entering edit mode.
-    /// </summary>
     private void GridCurrentCellDirtyStateChanged(object? sender, EventArgs e)
     {
         if (entriesGrid.IsCurrentCellDirty)
             entriesGrid.CommitEdit(DataGridViewDataErrorContexts.Commit);
     }
 
-    /// <summary>
-    /// Keeps the footer count and the accept button in step with the checked rows. A checkbox
-    /// click on a row of the remembered multi-selection toggles the whole group, not just the
-    /// clicked cell.
-    /// </summary>
     private void GridCellValueChanged(object? sender, DataGridViewCellEventArgs e)
     {
         if (_updatingSelection || e.RowIndex < 0 || e.ColumnIndex != selectedColumn.Index)
@@ -239,10 +187,6 @@ internal sealed partial class VariableFileForm : Form
         }
     }
 
-    /// <summary>
-    /// Applies the bulk selection keys to all selected rows at once: Space sets them to the
-    /// opposite of the focused row's checkbox, Delete clears them.
-    /// </summary>
     private void GridKeyDown(object? sender, KeyEventArgs e)
     {
         if (entriesGrid.IsCurrentCellInEditMode)
@@ -269,11 +213,6 @@ internal sealed partial class VariableFileForm : Form
         SetRowsChecked(selected, value);
     }
 
-    /// <summary>
-    /// Hides the rows whose name and value do not contain the filter text (case-insensitive).
-    /// Only visibility changes; the entries and their checkbox states stay as they are, so a
-    /// filtered-out row can still be selected by "Select all".
-    /// </summary>
     private void ApplyFilter()
     {
         // A direct caller must not be overtaken by a debounced apply still pending from typing.
@@ -293,20 +232,10 @@ internal sealed partial class VariableFileForm : Form
         UpdateAcceptState(visible);
     }
 
-    /// <summary>
-    /// Checks every entry the window allows to be selected.
-    /// </summary>
     private void SelectAllClicked(object? sender, EventArgs e) => SetSelection(selected: true);
 
-    /// <summary>
-    /// Clears the selection. Entries that cannot be selected are already clear and stay untouched.
-    /// </summary>
     private void SelectNoneClicked(object? sender, EventArgs e) => SetSelection(selected: false);
 
-    /// <summary>
-    /// Applies a bulk selection to the selectable rows, then refreshes the footer once.
-    /// </summary>
-    /// <param name="selected">True to check the rows, false to clear them.</param>
     private void SetSelection(bool selected)
     {
         entriesGrid.EndEdit();
@@ -339,11 +268,6 @@ internal sealed partial class VariableFileForm : Form
         UpdateAcceptState();
     }
 
-    /// <summary>
-    /// Writes the selection count and refuses to accept a review with nothing selected.
-    /// </summary>
-    /// <param name="visibleCount">Rows still visible when the caller's filter walk already tallied
-    /// them; null recounts here for the other callers.</param>
     private void UpdateAcceptState(int? visibleCount = null)
     {
         var selected = entriesGrid.Rows
@@ -378,18 +302,12 @@ internal sealed partial class VariableFileForm : Form
         selectNoneButton.Enabled = selected > 0;
     }
 
-    /// <summary>
-    /// Stops and disposes the filter debounce timer when the window closes.
-    /// </summary>
     protected override void OnFormClosed(FormClosedEventArgs e)
     {
         _filterTimer.Dispose();
         base.OnFormClosed(e);
     }
 
-    /// <summary>
-    /// Captures the checked entries; the button's <see cref="DialogResult"/> then closes the window.
-    /// </summary>
     private void AcceptButtonClicked(object? sender, EventArgs e) =>
         SelectedEntries =
         [

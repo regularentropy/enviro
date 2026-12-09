@@ -2,17 +2,10 @@ using System.ComponentModel;
 
 namespace enviro.Static;
 
-/// <summary>
-/// Debounces text-box filter input (~120 ms) before running a grid filter callback, with an
-/// immediate fast path when the trimmed text is empty and no extra restriction is active.
-/// </summary>
 internal sealed class DebouncedGridFilter : IDisposable
 {
     private readonly System.Windows.Forms.Timer _timer;
 
-    /// <summary>
-    /// Attaches a debounced <see cref="TextBox.TextChanged"/> handler to <paramref name="filterBox"/>.
-    /// </summary>
     public DebouncedGridFilter(
         TextBox filterBox,
         Action applyFilter,
@@ -43,14 +36,8 @@ internal sealed class DebouncedGridFilter : IDisposable
         };
     }
 
-    /// <summary>
-    /// Stops any pending debounced apply.
-    /// </summary>
     public void Stop() => _timer.Stop();
 
-    /// <summary>
-    /// Stops and disposes the underlying timer.
-    /// </summary>
     public void Dispose()
     {
         _timer.Stop();

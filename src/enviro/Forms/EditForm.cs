@@ -5,10 +5,6 @@ using enviro.Static;
 
 namespace enviro.Forms;
 
-/// <summary>
-/// Form used to edit entries. Path-like values can be edited either as text or as an
-/// ordered list of segments, in the same window.
-/// </summary>
 internal partial class EditForm : AbstractEntryForm
 {
     private readonly EnvModel _pm_ref;
@@ -46,9 +42,6 @@ internal partial class EditForm : AbstractEntryForm
         base.OnFormClosed(e);
     }
 
-    /// <summary>
-    /// Save stays disabled until the trimmed name or value differs from the bound model.
-    /// </summary>
     protected override bool HasPendingChange() =>
         _pm_ref is not null
         && (nameTextBox.Text.Trim() != _pm_ref.Name || pathTextBox.Text.Trim() != _pm_ref.Path);

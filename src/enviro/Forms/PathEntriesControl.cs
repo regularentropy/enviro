@@ -6,9 +6,6 @@ using System.Diagnostics;
 
 namespace enviro.Forms;
 
-/// <summary>
-/// Ordered list of path entries with per-entry validation, hosted inside the edit window.
-/// </summary>
 internal partial class PathEntriesControl : UserControl
 {
     private const string MissingText = "Missing";
@@ -23,47 +20,27 @@ internal partial class PathEntriesControl : UserControl
     // is loaded.
     private readonly Dictionary<string, PathSegmentState> _segmentVerdicts = new(StringComparer.Ordinal);
 
-    /// <summary>Segments of the live registry value while the variable is drifted; null when it is not.</summary>
     private HashSet<string>? _liveSegments;
 
-    /// <summary>True when the variable was deleted outside enviro, so every segment is drifted.</summary>
     private bool _driftAll;
 
     private readonly BoundedStack<SegmentDelta> _undo = new();
     private readonly BoundedStack<SegmentDelta> _redo = new();
 
-    /// <summary>
-    /// The cell being edited and its value at edit start, so a committed edit records one delta.
-    /// </summary>
     private (int Row, string OldValue)? _pendingEdit;
 
-    /// <summary>The row a row drag is currently hovering as its drop target, or -1.</summary>
     private int _dragTargetRow = -1;
 
-    /// <summary>The pressed row and mouse-down point while waiting for the drag threshold.</summary>
     private (int RowIndex, Point Origin)? _dragOrigin;
 
     private enum SegmentDeltaKind { Add, Remove, Move, Edit }
 
-    /// <summary>
-    /// One segment-list change as a delta (kind + affected indexes + old/new value), so an undo
-    /// step costs O(1) instead of copying the whole list. <c>Target</c> is the swap partner of a
-    /// <see cref="SegmentDeltaKind.Move"/>.
-    /// </summary>
     private sealed record SegmentDelta(SegmentDeltaKind Kind, int Index, int Target, string? OldValue, string? NewValue);
 
-    /// <summary>
-    /// Raised after the user changes the list, so the host can update its value string.
-    /// </summary>
     public event EventHandler? ValueChanged;
 
-    /// <summary>
-    /// Design-time constructor: without the service the existence column reports "Not a path"
-    /// and the Open action is refused.
-    /// </summary>
     public PathEntriesControl() : this(null) { }
 
-    /// <param name="corruption">The service that classifies a segment; optional for the designer.</param>
     public PathEntriesControl(ICorruptedPathService? corruption)
     {
         _corruption = corruption;
@@ -107,23 +84,11 @@ internal partial class PathEntriesControl : UserControl
         UpdateActionState();
     }
 
-    /// <summary>
-    /// The list joined with <c>;</c> exactly as the rows hold it: no segment is trimmed and no
-    /// blank row is dropped, so <see cref="LoadValue"/> followed by <see cref="JoinedValue"/>
-    /// reproduces the loaded value byte for byte.
-    /// </summary>
     public string JoinedValue =>
         ValidationHelper.JoinPathListVerbatim(segmentsGrid.Rows
             .Cast<DataGridViewRow>()
             .Select(row => row.Cells[valueColumn.Index].Value?.ToString()));
 
-    /// <summary>
-    /// Sets the drift overlay from the bound row: when the variable was changed outside enviro,
-    /// segments the live registry value no longer contains are highlighted; when it was deleted
-    /// outside enviro, every segment is. Clears the overlay when the row is not drifted.
-    /// </summary>
-    /// <param name="drifted">Whether the row's drift flag is set.</param>
-    /// <param name="liveValue">The value the registry currently holds, or null when it holds none.</param>
     public void SetDrift(bool drifted, string? liveValue)
     {
         _driftAll = drifted && liveValue is null;
@@ -136,12 +101,6 @@ internal partial class PathEntriesControl : UserControl
         segmentsGrid.Invalidate();
     }
 
-    /// <summary>
-    /// Replaces the list with the segments of a value, verbatim: every <c>;</c>-separated piece
-    /// becomes one row, including empty ones (a trailing <c>;</c> yields a trailing empty row)
-    /// and any surrounding spaces. Does not raise <see cref="ValueChanged"/>.
-    /// </summary>
-    /// <param name="value">The <c>;</c>-separated value to load.</param>
     public void LoadValue(string value)
     {
         _segmentVerdicts.Clear();
@@ -170,18 +129,12 @@ internal partial class PathEntriesControl : UserControl
         UpdateActionState();
     }
 
-    /// <summary>Whether a segment-list change can be undone inside this control.</summary>
     public bool CanUndo => _undo.Count > 0;
 
-    /// <summary>Whether an undone segment-list change can be redone.</summary>
     public bool CanRedo => _redo.Count > 0;
 
-    /// <summary>Whether a grid cell is in edit mode; while it is, Ctrl+Z keeps its native text-undo meaning.</summary>
     public bool IsEditing => segmentsGrid.IsCurrentCellInEditMode;
 
-    /// <summary>
-    /// Reverts the last segment-list change (add, remove, move, committed cell edit).
-    /// </summary>
     public void Undo()
     {
         if (!_undo.TryPop(out var delta))
@@ -191,9 +144,6 @@ internal partial class PathEntriesControl : UserControl
         Apply(delta, forward: false);
     }
 
-    /// <summary>
-    /// Reapplies the last undone segment-list change.
-    /// </summary>
     public void Redo()
     {
         if (!_redo.TryPop(out var delta))
@@ -203,9 +153,6 @@ internal partial class PathEntriesControl : UserControl
         Apply(delta, forward: true);
     }
 
-    /// <summary>
-    /// Applies one delta forward (redo) or in inverse (undo) and notifies the host once.
-    /// </summary>
     private void Apply(SegmentDelta delta, bool forward)
     {
         // Programmatic cell writes raise CellValueChanged, which would notify the host once per
@@ -295,11 +242,6 @@ internal partial class PathEntriesControl : UserControl
             segmentsGrid.CurrentCell = segmentsGrid.Rows[index].Cells[valueColumn.Index];
     }
 
-    /// <summary>
-    /// Adds one entry row and fills its existence indicator.
-    /// </summary>
-    /// <param name="value">The segment to add.</param>
-    /// <returns>The index of the new row.</returns>
     private int AddRow(string value)
     {
         var index = segmentsGrid.Rows.Add(value, string.Empty);
@@ -307,12 +249,6 @@ internal partial class PathEntriesControl : UserControl
         return index;
     }
 
-    /// <summary>
-    /// Returns the cached validation verdict for a segment, running <see cref="ICorruptedPathService.ValidateSegment"/>
-    /// only when the segment is not statted yet.
-    /// </summary>
-    /// <param name="value">The segment value to validate.</param>
-    /// <returns>The cached verdict for the segment.</returns>
     private PathSegmentState VerdictOf(string value)
     {
         if (_segmentVerdicts.TryGetValue(value, out var verdict))
@@ -323,10 +259,6 @@ internal partial class PathEntriesControl : UserControl
         return verdict;
     }
 
-    /// <summary>
-    /// Recomputes the existence indicator for one row.
-    /// </summary>
-    /// <param name="rowIndex">The row whose value changed.</param>
     private void UpdateExistence(int rowIndex)
     {
         if (rowIndex < 0 || rowIndex >= segmentsGrid.Rows.Count)
@@ -355,9 +287,6 @@ internal partial class PathEntriesControl : UserControl
         cell.Style.ForeColor = ThemePalette.SegmentText(verdict);
     }
 
-    /// <summary>
-    /// Enables the row actions for the current selection and position.
-    /// </summary>
     private void UpdateActionState()
     {
         var index = segmentsGrid.CurrentRow?.Index ?? -1;
@@ -403,9 +332,6 @@ internal partial class PathEntriesControl : UserControl
             UpdateExistence(e.RowIndex);
     }
 
-    /// <summary>
-    /// Tells the host that the joined value may have changed.
-    /// </summary>
     private void NotifyValueChanged()
     {
         UpdateActionState();
@@ -414,9 +340,6 @@ internal partial class PathEntriesControl : UserControl
             ValueChanged?.Invoke(this, EventArgs.Empty);
     }
 
-    /// <summary>
-    /// Picks a folder and appends it as a new segment.
-    /// </summary>
     private void AddButtonClicked(object? sender, EventArgs e)
     {
         using var dialog = new CommonOpenFileDialog
@@ -456,10 +379,6 @@ internal partial class PathEntriesControl : UserControl
 
     private void MoveDownButtonClicked(object? sender, EventArgs e) => MoveCurrentRow(1);
 
-    /// <summary>
-    /// Ctrl+Up / Ctrl+Down reorder the current entry; plain Up/Down keep native row navigation,
-    /// and while a cell editor is open the keys keep their native meaning (see <see cref="IsEditing"/>).
-    /// </summary>
     private void GridKeyDown(object? sender, KeyEventArgs e)
     {
         if (!e.Control || IsEditing || (e.KeyCode != Keys.Up && e.KeyCode != Keys.Down))
@@ -469,10 +388,6 @@ internal partial class PathEntriesControl : UserControl
         e.Handled = true;
     }
 
-    /// <summary>
-    /// Records the pressed row and mouse-down point; the drag itself only starts once the cursor
-    /// moves beyond <see cref="SystemInformation.DragSize"/> so normal clicks keep selecting rows.
-    /// </summary>
     private void GridMouseDown(object? sender, MouseEventArgs e)
     {
         if (e.Button != MouseButtons.Left || IsEditing)
@@ -485,10 +400,6 @@ internal partial class PathEntriesControl : UserControl
         _dragOrigin = hit.RowIndex >= 0 ? (hit.RowIndex, e.Location) : null;
     }
 
-    /// <summary>
-    /// Starts the row drag once the pointer leaves the <see cref="SystemInformation.DragSize"/>
-    /// threshold around the mouse-down point.
-    /// </summary>
     private void GridMouseMove(object? sender, MouseEventArgs e)
     {
         if (_dragOrigin is not { } origin || (e.Button & MouseButtons.Left) == 0 || IsEditing)
@@ -508,14 +419,8 @@ internal partial class PathEntriesControl : UserControl
         _ = segmentsGrid.DoDragDrop(origin.RowIndex, DragDropEffects.Move);
     }
 
-    /// <summary>
-    /// Clears any pending drag origin when the mouse button is released before the drag threshold.
-    /// </summary>
     private void GridMouseUp(object? sender, MouseEventArgs e) => _dragOrigin = null;
 
-    /// <summary>
-    /// Drag-over feedback: a pressed row index is a move; the hovered row is the drop target.
-    /// </summary>
     private void GridDragOver(object? sender, DragEventArgs e)
     {
         if (e.Data?.GetDataPresent(typeof(int)) is not true || IsEditing)
@@ -530,9 +435,6 @@ internal partial class PathEntriesControl : UserControl
         e.Effect = DragDropEffects.Move;
     }
 
-    /// <summary>
-    /// Drops the pressed row on the last hovered row as an undoable move.
-    /// </summary>
     private void GridDragDrop(object? sender, DragEventArgs e)
     {
         if (e.Data?.GetData(typeof(int)) is not int from || IsEditing)
@@ -544,10 +446,6 @@ internal partial class PathEntriesControl : UserControl
         MoveRow(from, target);
     }
 
-    /// <summary>
-    /// Swaps the current entry with its neighbour, keeping the moved entry selected.
-    /// </summary>
-    /// <param name="offset">-1 to move up, 1 to move down.</param>
     private void MoveCurrentRow(int offset)
     {
         var index = segmentsGrid.CurrentRow?.Index ?? -1;
@@ -558,12 +456,6 @@ internal partial class PathEntriesControl : UserControl
         MoveRow(index, index + offset);
     }
 
-    /// <summary>
-    /// Moves one entry to a new position as an undoable Move delta, keeping the moved entry
-    /// selected. Equal or out-of-bounds indexes are a no-op.
-    /// </summary>
-    /// <param name="from">The row to move.</param>
-    /// <param name="to">The row's new position (remove-and-insert move).</param>
     private void MoveRow(int from, int to)
     {
         if (from < 0 || to < 0 || from == to
@@ -575,9 +467,6 @@ internal partial class PathEntriesControl : UserControl
         NotifyValueChanged();
     }
 
-    /// <summary>
-    /// Opens the selected existing segment in Explorer (folders are opened, files are selected there).
-    /// </summary>
     private void OpenButtonClicked(object? sender, EventArgs e)
     {
         segmentsGrid.EndEdit();
@@ -599,12 +488,6 @@ internal partial class PathEntriesControl : UserControl
         }
     }
 
-    /// <summary>
-    /// Resolves the selected segment to an existing location for the Open action. The service verdict
-    /// decides whether it exists; <see cref="ValidationHelper.IsExistingDirectory"/> decides what it is.
-    /// </summary>
-    /// <param name="target">The expanded, existing path.</param>
-    /// <returns>True when the selected segment exists.</returns>
     private bool TryGetExistingTarget(out string target)
     {
         target = string.Empty;

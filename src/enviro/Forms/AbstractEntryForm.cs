@@ -7,15 +7,8 @@ namespace enviro.Forms;
 
 internal abstract partial class AbstractEntryForm : Form
 {
-    /// <summary>
-    /// Design-time height of the form in its plain text view, as laid out at 96 DPI. The extra
-    /// row over the original 180 holds the inline error label.
-    /// </summary>
     protected const int TextModeHeight = 204;
 
-    /// <summary>
-    /// Design-time height of the form while the segment list is shown, as laid out at 96 DPI.
-    /// </summary>
     protected const int EntriesModeHeight = 500;
 
     protected readonly IEnvScope _scope;
@@ -56,12 +49,6 @@ internal abstract partial class AbstractEntryForm : Form
         this.CenterToScreen();
     }
 
-    /// <summary>
-    /// Enables the action button only when both fields are usable and, for an edit,
-    /// when the input actually differs from the bound model. The reason the input is rejected
-    /// (or the form's own warning) is written to the error label, so a disabled button
-    /// always has an explanation next to it.
-    /// </summary>
     protected void UpdateActionState()
     {
         var error = ValidationHelper.InputError(nameTextBox.Text, pathTextBox.Text);
@@ -71,24 +58,10 @@ internal abstract partial class AbstractEntryForm : Form
         addButton.Enabled = HasPendingChange() && error is null;
     }
 
-    /// <summary>
-    /// A form-specific warning shown inline (e.g. an existing name will be overwritten);
-    /// null when there is none.
-    /// </summary>
     protected virtual string? CustomWarning() => null;
 
-    /// <summary>
-    /// Whether the current input differs from what the form was opened with. Create forms
-    /// always allow submission, so the default is <see langword="true"/>.
-    /// </summary>
     protected virtual bool HasPendingChange() => true;
 
-    /// <summary>
-    /// Forwards the row's drift overlay to the segment grid: segments the live registry no longer
-    /// holds (or every segment, when the variable was deleted outside enviro) are highlighted
-    /// there with the drifted row colour.
-    /// </summary>
-    /// <param name="pm">The bound row, or null to clear the drift display.</param>
     protected void UpdateDriftOverlay(EnvModel? pm) =>
         _entriesControl.SetDrift(pm is { IsDrifted: true }, pm?.LiveValue);
 
@@ -111,11 +84,6 @@ internal abstract partial class AbstractEntryForm : Form
     private void BrowseButtonClicked(object? sender, EventArgs e) =>
         _browseMenu.Show(browseButton, new Point(0, browseButton.Height));
 
-    /// <summary>
-    /// Opens the shell picker and writes the chosen file or folder into the value field.
-    /// The folder picker allows multiple selections; the picks are joined into one path list.
-    /// </summary>
-    /// <param name="isFolder">True to pick folders, false to pick a file.</param>
     private void Browse(bool isFolder)
     {
         using var dialog = new CommonOpenFileDialog
@@ -132,12 +100,6 @@ internal abstract partial class AbstractEntryForm : Form
         pathTextBox.Text = ValidationHelper.JoinPathList(picks);
     }
 
-    /// <summary>
-    /// Switches the value row between the plain text box and the segment list. The value field
-    /// stays the source of truth, so the subclass's save keeps its normal validation and change
-    /// tracking.
-    /// </summary>
-    /// <param name="enabled">True to show the segment list, false to show the text box.</param>
     private void SetEntriesMode(bool enabled)
     {
         _entriesMode = enabled;
@@ -160,11 +122,6 @@ internal abstract partial class AbstractEntryForm : Form
         UpdateActionState();
     }
 
-    /// <summary>
-    /// Converts a design-time height to pixels for the current DPI.
-    /// </summary>
-    /// <param name="logicalHeight">The height as laid out at 96 DPI.</param>
-    /// <returns>The height in device pixels.</returns>
     private int ScaledHeight(int logicalHeight) =>
         (int)Math.Round(logicalHeight * DeviceDpi / 96.0);
 
@@ -179,13 +136,6 @@ internal abstract partial class AbstractEntryForm : Form
         base.OnFormClosed(e);
     }
 
-    /// <summary>
-    /// In entries mode, Ctrl+Z/Ctrl+Y undo/redo the segment list itself — the shell's command
-    /// table does not run while this modal dialog is open. The guard must also exclude a focused
-    /// text box: TextBoxBase.ProcessCmdKey does not consume Ctrl+Z itself, so without this check
-    /// the override would eat the key before the native edit control and steal text undo from
-    /// the name box. An editing grid cell is excluded via <see cref="PathEntriesControl.IsEditing"/>.
-    /// </summary>
     protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
     {
         if (_entriesMode && !_entriesControl.IsEditing && ActiveControl is not TextBox)

@@ -2,19 +2,9 @@ using System.Drawing;
 
 namespace enviro.Forms;
 
-/// <summary>
-/// Themed replacement for <see cref="MessageBox"/>.
-/// </summary>
-/// <remarks>
-/// A Win32 message box is painted by the OS and ignores the colour mode the application applied at
-/// startup, so it stayed light on a dark window. This form is made of standard controls only, which
-/// WinForms does theme, and it returns the same <see cref="DialogResult"/> values a message box
-/// would, so <see cref="Static.DialogHelper"/> can swap one for the other without the callers
-/// noticing.
-/// </remarks>
 internal sealed class MessageForm : Form
 {
-    /// <summary>Creates a per-instance bitmap for a stock icon so GDI+ bitmaps are never shared across threads.</summary>
+    // Per-instance bitmap so GDI+ objects are never shared across threads.
     private static Bitmap? CreateGlyph(MessageBoxIcon icon) => icon switch
     {
         MessageBoxIcon.Information => SystemIcons.Information.ToBitmap(),
@@ -24,17 +14,6 @@ internal sealed class MessageForm : Form
         _ => null,
     };
 
-    /// <summary>
-    /// Builds a message dialog.
-    /// </summary>
-    /// <param name="message">The text to show; a line break starts a new line.</param>
-    /// <param name="title">The window title, which is also what a screen reader announces first.</param>
-    /// <param name="icon">The stock icon, or <see cref="MessageBoxIcon.None"/> for no icon.</param>
-    /// <param name="buttons">
-    /// The button set. <see cref="MessageBoxButtons.OK"/>, <see cref="MessageBoxButtons.OKCancel"/> and
-    /// <see cref="MessageBoxButtons.YesNoCancel"/> are the sets the application uses; anything else
-    /// falls back to a single OK.
-    /// </param>
     public MessageForm(string message, string title, MessageBoxIcon icon, MessageBoxButtons buttons)
     {
         Text = title;
@@ -132,11 +111,6 @@ internal sealed class MessageForm : Form
         Controls.Add(layout);
     }
 
-    /// <summary>
-    /// The buttons to build for one message-box button set, in reading order. The caller adds them in
-    /// reverse, because the row flows right to left so the leftmost button is the affirmative one, as
-    /// in a message box.
-    /// </summary>
     private static (string Text, DialogResult Result)[] Choices(MessageBoxButtons buttons) => buttons switch
     {
         MessageBoxButtons.OKCancel => [("OK", DialogResult.OK), ("Cancel", DialogResult.Cancel)],

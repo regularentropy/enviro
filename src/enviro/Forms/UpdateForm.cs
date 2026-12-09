@@ -80,11 +80,6 @@ internal partial class UpdateForm : Form
         Render(initialState);
     }
 
-    /// <summary>
-    /// Sets every control the window varies with, from one state. Adding a state or changing a
-    /// label happens here, so the handlers only choose the state.
-    /// </summary>
-    /// <param name="state">The state to show.</param>
     private void Render(UpdateViewState state)
     {
         _state = state;
@@ -147,10 +142,6 @@ internal partial class UpdateForm : Form
         Close();
     }
 
-    /// <summary>
-    /// Stops an in-flight download. The window is the download's only UI, so nothing would
-    /// cancel it once the window is gone.
-    /// </summary>
     protected override void OnFormClosed(FormClosedEventArgs e)
     {
         _downloadCancellation.Cancel();
@@ -258,11 +249,6 @@ internal partial class UpdateForm : Form
         Close();
     }
 
-    /// <summary>
-    /// Shows download progress. The bar's value is the one control value that changes without a
-    /// state change, so it has its own renderer and every other control write stays in Render.
-    /// </summary>
-    /// <param name="fraction">Progress from 0 to 1.</param>
     private void RenderProgress(double fraction)
     {
         // A cancelled download has no window to report to; the closing form disposes the bar.
@@ -286,46 +272,27 @@ internal partial class UpdateForm : Form
     }
 }
 
-/// <summary>
-/// The window's single source of truth for what it shows.
-/// </summary>
 internal enum UpdateViewState
 {
-    /// <summary>Nothing can be staged here (portable): the user replaces the files by hand.</summary>
     InfoPortable,
 
-    /// <summary>Nothing can be staged here (elevated): the update applies on a normal launch.</summary>
     InfoElevated,
 
-    /// <summary>An update is known and can be staged.</summary>
     Ready,
 
-    /// <summary>The package is downloading.</summary>
     Downloading,
 
-    /// <summary>The download did not complete; the download action is still available.</summary>
     DownloadFailed,
 
-    /// <summary>The package is waiting for a restart.</summary>
     Staged,
 
-    /// <summary>The restart could not be started; the package is still staged.</summary>
     RestartFailed,
 
-    /// <summary>Removing the staged package failed; the package is still there.</summary>
     DiscardFailed,
 }
 
-/// <summary>
-/// The state a freshly opened update window starts in. Pure so the decision is testable
-/// without a WinForms window: a package staged by an earlier session must open as Staged,
-/// not Ready — otherwise Ignore records the tag while the package still auto-applies.
-/// </summary>
 internal static class UpdateFormState
 {
-    /// <summary>Chooses the initial state from the installer's capabilities and pending package.</summary>
-    /// <param name="installer">The installer the window acts through.</param>
-    /// <returns>The state to render first.</returns>
     public static UpdateViewState Initial(IUpdateInstaller installer) =>
         installer.CanStage
             ? installer.HasPendingUpdate

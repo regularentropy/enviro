@@ -5,10 +5,6 @@ using Xunit;
 
 namespace enviro.Tests.Services;
 
-/// <summary>
-/// Undo/redo over two scopes sharing one history, replayed through <see cref="EnvScope.ApplyDelta"/>
-/// exactly the way the private <c>EnvService.ApplyEntry</c> does — the harness mirrors those three lines.
-/// </summary>
 public class UndoRedoTests
 {
     private static EnvModel Row(string name, string value) => Workspace.Row(name, value);

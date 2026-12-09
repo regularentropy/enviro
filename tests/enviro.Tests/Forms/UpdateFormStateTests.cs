@@ -3,10 +3,6 @@ using Xunit;
 
 namespace enviro.Tests.Forms;
 
-/// <summary>
-/// Covers the state a freshly opened update window starts in: a package staged by an
-/// earlier session must open as Staged (Restart now + Discard download), not Ready.
-/// </summary>
 public class UpdateFormStateTests
 {
     [Fact]

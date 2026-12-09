@@ -4,10 +4,6 @@ using enviro.Services;
 
 namespace enviro.Tests.Services;
 
-/// <summary>
-/// Two scopes on one undo history, replayed through <see cref="EnvScope.ApplyDelta"/> exactly the
-/// way the private <c>EnvService.ApplyEntry</c> does — the harness mirrors those three lines.
-/// </summary>
 internal sealed class Workspace
 {
     public UndoHistory History { get; } = new();
@@ -38,7 +34,6 @@ internal sealed class Workspace
             (delta.Type == EnvironmentalVariableType.User ? User : Machine).ApplyDelta(delta, forward);
     }
 
-    /// <summary>A row as the system would hand it out: baseline synced, Unchanged by default.</summary>
     public static EnvModel Row(
         string name,
         string value = "v",

@@ -1051,6 +1051,9 @@ internal sealed class EnvScope(EnvironmentalVariableType type, IUndoHistory hist
     /// <returns>The sorted copy of the rows.</returns>
     private List<EnvModel> SortByReflection(string propertyName, ListSortDirection direction)
     {
+        if (propertyName is null)
+            return rows.ToList();
+
         var property = typeof(EnvModel).GetProperty(propertyName);
 
         return direction == ListSortDirection.Ascending

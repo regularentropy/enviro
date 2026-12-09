@@ -145,7 +145,8 @@ internal sealed class EnvGridFactory : IEnvGridFactory
         // Comfortable row density that follows the font/DPI size instead of a fixed pixel value.
         grid.RowTemplate.Height = grid.Font.Height + 12;
 
-        grid.ColumnHeadersDefaultCellStyle.Font = new Font(grid.Font, FontStyle.Bold);
+        var headerFont = new Font(grid.Font, FontStyle.Bold);
+        grid.ColumnHeadersDefaultCellStyle.Font = headerFont;
         grid.ColumnHeadersDefaultCellStyle.Padding = new Padding(4, 2, 4, 2);
 
         grid.AutoGenerateColumns = false;
@@ -226,6 +227,23 @@ internal sealed class EnvGridFactory : IEnvGridFactory
         // Hover tells the row's story: a drifted row shows what the registry holds now, the
         // indicator column explains its glyph, and a clipped name/value cell shows its full text.
         var toolTip = new ToolTip();
+
+        grid.Disposed += (_, _) =>
+        {
+            headerFont.Dispose();
+            toolTip.Dispose();
+
+            if (_filterTimers.Remove(grid, out var timer))
+            {
+                timer.Stop();
+                timer.Dispose();
+            }
+
+            _filters.Remove(grid);
+            _filterCounts.Remove(grid);
+            _driftOnly.Remove(grid);
+            _hiddenRows.Remove(grid);
+        };
 
         // A PATH value has few spaces to wrap on, so the native tooltip draws it as one screen-wide
         // line; breaking it here keeps the popup a readable block.
@@ -342,6 +360,12 @@ internal sealed class EnvGridFactory : IEnvGridFactory
     {
         _filters[grid] = filter;
         _filterCounts[grid] = count;
+
+        if (_filterTimers.TryGetValue(grid, out var existingTimer))
+        {
+            existingTimer.Stop();
+            existingTimer.Dispose();
+        }
 
         // Keystrokes are debounced (~120 ms): each one restarts the timer and the walk runs once
         // the typing pauses. Clearing to empty text applies immediately, so Esc stays instant.

@@ -147,6 +147,15 @@ public class UpdateInstallerTests
     }
 
     [Fact]
+    public void Wait_exit_is_false_in_an_elevated_process()
+    {
+        var bed = new UpdateTestBed(admin: true);
+        bed.Feed.StagedHandle = new FakeUpdateHandle("2.0.0");
+
+        Assert.False(bed.Installer.WaitExitThenApply());
+    }
+
+    [Fact]
     public void Discard_removes_the_staged_package()
     {
         var bed = new UpdateTestBed();

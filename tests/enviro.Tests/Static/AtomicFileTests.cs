@@ -103,4 +103,24 @@ public class AtomicFileTests : IDisposable
         Assert.Equal("The variables could not be processed:\nvars.reg\n\nThe file is empty.", message);
         Assert.Equal(["Could not read variables from vars.reg: The file is empty."], _log.Entries);
     }
+
+    [Fact]
+    public void WriteTextLogged_with_createDirectory_handles_bare_filename()
+    {
+        var fileName = $"enviro-bare-{Guid.NewGuid():N}.json";
+
+        try
+        {
+            var error = AtomicFile.WriteTextLogged(_log, fileName, "{}", "write test to", createDirectory: true);
+
+            Assert.Null(error);
+            Assert.Empty(_log.Entries);
+            Assert.Equal("{}", File.ReadAllText(fileName));
+        }
+        finally
+        {
+            if (File.Exists(fileName))
+                File.Delete(fileName);
+        }
+    }
 }

@@ -383,4 +383,25 @@ public class RegFileServiceTests : IDisposable
         Assert.Equal("bar", file!.User!["FOO"]);
     }
 
+    [Fact]
+    public void Read_ignores_semicolon_comments_and_trailing_backslashes_on_comments()
+    {
+        var path = TempFile("comments.reg");
+        File.WriteAllText(
+            path,
+            "Windows Registry Editor Version 5.00\r\n\r\n"
+            + "; top-level comment\r\n"
+            + "  ; indented comment ending in \\\r\n"
+            + "[HKEY_CURRENT_USER\\Environment]\r\n"
+            + "; comment inside section ending in \\\r\n"
+            + "\"FOO\"=\"bar\"\r\n");
+
+        var (file, error) = _service.Read(path);
+
+        Assert.Null(error);
+        Assert.NotNull(file?.User);
+        Assert.Equal("bar", file!.User!["FOO"]);
+        Assert.Empty(_log.Entries);
+    }
+
 }

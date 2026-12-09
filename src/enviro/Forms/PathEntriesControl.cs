@@ -587,23 +587,18 @@ internal partial class PathEntriesControl : UserControl
         if (!TryGetExistingTarget(out var target))
             return;
 
-        if (ValidationHelper.IsExistingDirectory(target))
+        try
         {
-            Process.Start(new ProcessStartInfo
-            {
-                FileName = target,
-                UseShellExecute = true
-            });
+            var startInfo = ValidationHelper.IsExistingDirectory(target)
+                ? new ProcessStartInfo { FileName = target, UseShellExecute = true }
+                : new ProcessStartInfo { FileName = "explorer.exe", Arguments = $"/select,\"{target}\"", UseShellExecute = true };
 
-            return;
+            using var process = Process.Start(startInfo);
         }
-
-        Process.Start(new ProcessStartInfo
+        catch (Exception ex)
         {
-            FileName = "explorer.exe",
-            Arguments = $"/select,\"{target}\"",
-            UseShellExecute = true
-        });
+            DialogHelper.ShowError($"Could not open \"{target}\": {ex.Message}", "Open path");
+        }
     }
 
     /// <summary>

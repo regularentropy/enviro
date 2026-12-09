@@ -190,7 +190,7 @@ internal sealed class RegFileService(IAppLog log, IVariableFileService variableF
 
             var trimmed = line.Trim();
 
-            if (trimmed.Length == 0)
+            if (trimmed.Length == 0 || trimmed.StartsWith(';'))
                 continue;
 
             if (trimmed.StartsWith('[') && trimmed.EndsWith(']'))
@@ -320,6 +320,12 @@ internal sealed class RegFileService(IAppLog log, IVariableFileService variableF
 
         foreach (var physical in physicalLines)
         {
+            if (pending.Length == 0 && physical.TrimStart().StartsWith(';'))
+            {
+                yield return physical;
+                continue;
+            }
+
             if (physical.EndsWith('\\'))
             {
                 pending.Append(physical, 0, physical.Length - 1);

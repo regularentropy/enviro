@@ -567,6 +567,9 @@ internal partial class MainForm : Form
     /// </summary>
     private void ScheduleUpdateActionState()
     {
+        if (IsDisposed || Disposing)
+            return;
+
         // Bulk selection suppresses the per-row scheduled recomputes; SelectAllRows recomputes once synchronously at the end.
         if (_suppressActionState) return;
 

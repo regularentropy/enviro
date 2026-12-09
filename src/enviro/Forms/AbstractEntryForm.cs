@@ -161,6 +161,12 @@ internal abstract partial class AbstractEntryForm : Form
         this.Close();
     }
 
+    protected override void OnFormClosed(FormClosedEventArgs e)
+    {
+        _browseMenu.Dispose();
+        base.OnFormClosed(e);
+    }
+
     /// <summary>
     /// In entries mode, Ctrl+Z/Ctrl+Y undo/redo the segment list itself — the shell's command
     /// table does not run while this modal dialog is open. The guard must also exclude a focused

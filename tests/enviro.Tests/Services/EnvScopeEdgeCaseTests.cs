@@ -134,4 +134,15 @@ public class EnvScopeEdgeCaseTests
         Assert.Equal("v2", row.Path);
         Assert.False(scope.Contains("BAR"));
     }
+
+    [Fact]
+    public void Sort_by_null_property_keeps_order_without_throwing()
+    {
+        var (scope, _) = NewScope();
+        scope.Replace([Workspace.Row("B", "2"), Workspace.Row("A", "1")]);
+
+        scope.Sort(null!, System.ComponentModel.ListSortDirection.Ascending);
+
+        Assert.Equal(["B", "A"], scope.Rows.Cast<EnvModel>().Select(r => r.Name).ToArray());
+    }
 }

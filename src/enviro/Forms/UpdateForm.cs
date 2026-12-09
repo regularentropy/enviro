@@ -49,6 +49,7 @@ internal partial class UpdateForm : Form
         // The logo ships as black ink; recolour it for the active palette so it does not vanish on
         // a dark window.
         appIcon.Image = ThemeArtwork.Tint(Properties.Resources.pen_square_svgrepo_com);
+        FormClosed += (_, _) => appIcon.Image?.Dispose();
 
         var response = update;
         versionLabel.Text = $"You have v{response.CurrentVersion}. Version v{response.Tag} is available.";

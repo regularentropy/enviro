@@ -80,6 +80,9 @@ internal sealed class VelopackInstaller(UpdateFeedProvider feeds, IAdminChecker 
         if (feeds.Feed is not { Staged: { } pending } feed)
             return false;
 
+        if (admin.IsAdmin)
+            return false;
+
         try
         {
             return feed.WaitExitThenApply(pending);

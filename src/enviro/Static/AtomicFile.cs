@@ -98,8 +98,8 @@ internal static class AtomicFile
     {
         try
         {
-            if (createDirectory)
-                Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            if (createDirectory && Path.GetDirectoryName(path) is { Length: > 0 } dir)
+                Directory.CreateDirectory(dir);
 
             WriteText(path, text, encoding);
             return null;

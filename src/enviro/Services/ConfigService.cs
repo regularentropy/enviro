@@ -132,8 +132,12 @@ internal class ConfigService : IConfigService
         }
         catch (Exception ex) when (AtomicFile.IsRecoverableIo(ex))
         {
-            // A missing file is the ordinary first run; anything else is worth an entry.
-            if (ex is not FileNotFoundException)
+            // A missing file or missing parent folder is the ordinary first run; anything else
+            // (including a regular file blocking the parent path) is worth an entry.
+            var missingOnFirstRun = ex is FileNotFoundException
+                || (ex is DirectoryNotFoundException && !File.Exists(Path.GetDirectoryName(path)));
+
+            if (!missingOnFirstRun)
                 _log.Error($"Could not read settings from {path}; using defaults.", ex);
 
             return null;

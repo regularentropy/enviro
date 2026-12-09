@@ -261,4 +261,16 @@ public class ConfigServiceTests : IDisposable
         Assert.Equal(string.Empty, service.Config.UserFilter);
         Assert.Null(service.Config.UserSort);
     }
+
+    [Fact]
+    public void Missing_parent_directory_does_not_log_an_error()
+    {
+        var missingPrimary = Path.Combine(_dir, "nonexistent", "sub", "config.json");
+        var missingLegacy = Path.Combine(_dir, "nonexistent-legacy", "config.json");
+
+        var service = new ConfigService(_log, missingPrimary, missingLegacy);
+
+        Assert.True(service.Config.EnableCorruptedValidation);
+        Assert.Empty(_log.Entries);
+    }
 }

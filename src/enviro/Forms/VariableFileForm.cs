@@ -239,7 +239,10 @@ internal sealed partial class VariableFileForm : Form
     private void SetSelection(bool selected)
     {
         entriesGrid.EndEdit();
-        SetRowsChecked(entriesGrid.Rows.Cast<DataGridViewRow>(), selected);
+        var rows = filterTextBox.Text.Trim().Length > 0
+            ? entriesGrid.Rows.Cast<DataGridViewRow>().Where(row => row.Visible)
+            : entriesGrid.Rows.Cast<DataGridViewRow>();
+        SetRowsChecked(rows, selected);
     }
 
     private void SetRowsChecked(IEnumerable<DataGridViewRow> rows, bool isChecked, bool keepSelected = false)
@@ -282,24 +285,43 @@ internal sealed partial class VariableFileForm : Form
                 ? "Select at least one variable."
                 : $"{selected} of {selectable} selected";
 
-        // While a filter is active the footer leads with the match count, like the main grids'
-        // filter row ("N of M shown", "No matches"). ApplyFilter passes the count its walk
-        // already tallied; the other callers recount here.
-        if (filterTextBox.Text.Trim().Length > 0)
-        {
-            var visible = visibleCount
-                ?? entriesGrid.Rows.Cast<DataGridViewRow>().Count(row => row.Visible);
+        var isFiltered = filterTextBox.Text.Trim().Length > 0;
+        var selectableInView = 0;
+        var selectedInView = 0;
 
+        if (isFiltered)
+        {
+            var visible = 0;
+            foreach (DataGridViewRow row in entriesGrid.Rows)
+            {
+                if (!row.Visible)
+                    continue;
+
+                visible++;
+                if (row.Tag is VariableFileEntry entry && IsSelectable(entry))
+                {
+                    selectableInView++;
+                    if (row.Cells[selectedColumn.Index].Value is true)
+                        selectedInView++;
+                }
+            }
+
+            visible = visibleCount ?? visible;
             count = visible == 0
                 ? ControlHelper.FormatMatchCount(0, entriesGrid.Rows.Count)
                 : $"{ControlHelper.FormatMatchCount(visible, entriesGrid.Rows.Count)} · {count}";
+        }
+        else
+        {
+            selectableInView = selectable;
+            selectedInView = selected;
         }
 
         selectionLabel.Text = count;
 
         acceptButton.Enabled = selected > 0;
-        selectAllButton.Enabled = selected < selectable;
-        selectNoneButton.Enabled = selected > 0;
+        selectAllButton.Enabled = selectedInView < selectableInView;
+        selectNoneButton.Enabled = selectedInView > 0;
     }
 
     protected override void OnFormClosed(FormClosedEventArgs e)

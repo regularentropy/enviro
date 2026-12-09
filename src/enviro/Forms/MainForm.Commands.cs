@@ -96,30 +96,28 @@ internal partial class MainForm
             () => !AdminChecker.CanMutate(EnvironmentalVariableType.Machine));
         var add = new MainCommand("Add", [Keys.Control | Keys.N], () => CreateEntryClicked(this, EventArgs.Empty), CanMutate);
         // Edit acts on exactly one row, so it is unavailable in a multi-selection; Delete and
-        // Copy stay available and act on all selected rows.
-        var edit = new MainCommand("Edit", [Keys.F2, Keys.Control | Keys.E], () => EditEntryClicked(this, EventArgs.Empty), () => CanMutate() && SingleSelection() && !FocusIsTextBox());
-        var delete = new MainCommand("Delete", [Keys.Delete], () => DeleteEntryClicked(this, EventArgs.Empty), () => CanMutate() && HasSelection() && !FocusIsTextBox());
-        // Copy rides the same focus guard as Delete: in the filter box Ctrl+C keeps its native
-        // text-copy meaning because the projected menu item is disabled there.
+        // Copy stay available and act on all selected rows. Shortcuts are suppressed while a
+        // TextBox has focus (allowInTextBox: false) so native text editing keeps its keys, while
+        // the toolbar buttons and menu items remain clickable.
+        var edit = new MainCommand("Edit", [Keys.F2, Keys.Control | Keys.E], () => EditEntryClicked(this, EventArgs.Empty), () => CanMutate() && SingleSelection(), allowInTextBox: false);
+        var delete = new MainCommand("Delete", [Keys.Delete], () => DeleteEntryClicked(this, EventArgs.Empty), () => CanMutate() && HasSelection(), allowInTextBox: false);
         var copyValue = new MainCommand("Copy value", [Keys.Control | Keys.C],
             () => CopySelection(ClipboardHelper.FormatValueSelection, "value"),
-            () => HasSelection() && !FocusIsTextBox());
+            HasSelection, allowInTextBox: false);
         var copyName = new MainCommand("Copy name", [Keys.Control | Keys.Shift | Keys.C],
             () => CopySelection(ClipboardHelper.FormatNameSelection, "name"),
-            () => HasSelection() && !FocusIsTextBox());
+            HasSelection, allowInTextBox: false);
         var refresh = new MainCommand("Refresh", [Keys.F5], () => RefreshEntryClicked(this, EventArgs.Empty), () => !_isApplying);
         var apply = new MainCommand("Apply", [Keys.Control | Keys.S], () => Apply(this, EventArgs.Empty), () => !_isApplying && _envService.HasChanges());
-        var undo = new MainCommand("Undo", [Keys.Control | Keys.Z], () => _envService.Undo(), () => !_isApplying && _envService.CanUndo && !FocusIsTextBox());
-        var redo = new MainCommand("Redo", [Keys.Control | Keys.Y], () => _envService.Redo(), () => !_isApplying && _envService.CanRedo && !FocusIsTextBox());
-        // Ctrl+A selects every visible row; in the filter box it keeps its native select-all-text
-        // meaning via the same focus guard as the other commands.
-        var selectAll = new MainCommand("Select all", [Keys.Control | Keys.A], SelectAllRows, () => GetActiveGrid() is { } g && g.Rows.Count > 0 && !FocusIsTextBox());
+        var undo = new MainCommand("Undo", [Keys.Control | Keys.Z], () => _envService.Undo(), () => !_isApplying && _envService.CanUndo, allowInTextBox: false);
+        var redo = new MainCommand("Redo", [Keys.Control | Keys.Y], () => _envService.Redo(), () => !_isApplying && _envService.CanRedo, allowInTextBox: false);
+        var selectAll = new MainCommand("Select all", [Keys.Control | Keys.A], SelectAllRows, () => GetActiveGrid() is { } g && g.Rows.Count > 0, allowInTextBox: false);
         var focusFilter = new MainCommand("Focus filter", [Keys.Control | Keys.F], FocusFilter, () => ActiveFilter() is not null);
         var acceptAllDrift = new MainCommand("Accept all live values", [], AcceptAllDrift, () => !_isApplying && DriftedCount() > 0);
         var revertAllDrift = new MainCommand("Revert all drifted", [], RevertAllDrift, () => !_isApplying && DriftedCount() > 0);
 
         // Menu-only commands: no toolbar button and no shortcut key, so the command surface stays
-        // six buttons wide and the shortcut router is untouched.
+        // five buttons wide and the shortcut router is untouched.
         Project(exportVariables, null, fileToolStripMenuItem, 0);
         Project(importVariables, null, fileToolStripMenuItem, 1);
         fileToolStripMenuItem.DropDownItems.Insert(2, new ToolStripSeparator());
@@ -135,12 +133,14 @@ internal partial class MainForm
         variablesMenu.DropDownItems.Add(new ToolStripSeparator());
         Project(copyValue, null, variablesMenu);
         Project(copyName, null, variablesMenu);
-        Project(apply, applyToolStripButton, variablesMenu);
+        variablesMenu.DropDownItems.Add(new ToolStripSeparator());
 
         // Menu-only: undo/redo are workspace commands, not row actions, so the text-only toolbar
         // keeps its five buttons and the shortcuts ride the command table alone.
         Project(undo, null, variablesMenu);
         Project(redo, null, variablesMenu);
+        variablesMenu.DropDownItems.Add(new ToolStripSeparator());
+        Project(apply, applyToolStripButton, variablesMenu);
         variablesMenu.DropDownItems.Add(new ToolStripSeparator());
         Project(selectAll, null, variablesMenu);
 
@@ -177,5 +177,5 @@ internal partial class MainForm
         _commandTargets.Add((command, button is null ? [item] : [button, item]));
     }
     protected override bool ProcessCmdKey(ref Message msg, Keys keyData) =>
-        _commands.TryExecute(keyData) || base.ProcessCmdKey(ref msg, keyData);
+        _commands.TryExecute(keyData, FocusIsTextBox()) || base.ProcessCmdKey(ref msg, keyData);
 }

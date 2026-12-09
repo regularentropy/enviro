@@ -97,7 +97,13 @@ internal abstract partial class AbstractEntryForm : Form
             return;
 
         var picks = isFolder ? dialog.FileNames : [dialog.FileName];
-        pathTextBox.Text = ValidationHelper.JoinPathList(picks);
+        var picked = ValidationHelper.JoinPathList(picks);
+        var existing = pathTextBox.Text.Trim();
+
+        // Append when editing a semicolon-separated list; replace for single-value variables.
+        pathTextBox.Text = existing.Contains(';')
+            ? (existing.EndsWith(';') ? $"{existing}{picked}" : $"{existing};{picked}")
+            : picked;
     }
 
     private void SetEntriesMode(bool enabled)

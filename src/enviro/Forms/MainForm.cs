@@ -130,21 +130,11 @@ internal partial class MainForm : Form
             _tabFactory.Create(EnvironmentalVariableType.Machine, () => RestartAsAdmin(this, EventArgs.Empty)),
         ]);
 
-        // Keep the toolbar's Add/Edit/Delete state in sync with the active tab, row and focus:
-        // the !FocusIsTextBox() predicates must re-evaluate when the filter box gains or loses
-        // focus, otherwise a menu click (which does not re-check IsEnabled) would fire mid-text-edit.
+        // Keep the toolbar's Add/Edit/Delete state in sync with the active tab and row selection.
         AllTab.SelectedIndexChanged += (_, _) => UpdateActionState();
 
         foreach (var grid in GetAllGrids())
-        {
             grid.SelectionChanged += (_, _) => ScheduleUpdateActionState();
-
-            if (_gridFactory.FilterOf(grid) is { } filter)
-            {
-                filter.GotFocus += (_, _) => UpdateActionState();
-                filter.LostFocus += (_, _) => UpdateActionState();
-            }
-        }
 
         _envService.User.Rows.ListChanged += (_, _) => ScheduleUpdateActionState();
         _envService.Machine.Rows.ListChanged += (_, _) => ScheduleUpdateActionState();

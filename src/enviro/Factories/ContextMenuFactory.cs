@@ -43,7 +43,7 @@ internal sealed class ContextMenuFactory : IContextMenuFactory
         // a control without one denies them like every other mutation.
         var scope = ControlHelper.GetScope(grid, _env);
 
-        if (scope is not null && selectedCount <= 1)
+        if (canMutate && scope is not null && selectedCount <= 1)
         {
             if (pm.State == EnvironmentalVariableState.Deleted)
                 cms.Items.Add("Restore", null, (_, _) => scope.Restore(pm));
@@ -101,13 +101,19 @@ internal sealed class ContextMenuFactory : IContextMenuFactory
 
     public ContextMenuStrip? CreateForEmptyArea(DataGridView grid)
     {
-        if (!AdminChecker.CanMutate(grid))
-            return null;
-
+        var canMutate = AdminChecker.CanMutate(grid);
         var cms = new ContextMenuStrip();
-        cms.Items.Add("Create", null, (_, _) => RowActionHelper.Create(grid, _env, _entryFormFactory));
 
-        AddRegeditItem(cms, grid, separator: false);
+        if (canMutate)
+            cms.Items.Add("Add", null, (_, _) => RowActionHelper.Create(grid, _env, _entryFormFactory));
+
+        AddRegeditItem(cms, grid, separator: canMutate);
+
+        if (cms.Items.Count == 0)
+        {
+            cms.Dispose();
+            return null;
+        }
 
         return cms;
     }

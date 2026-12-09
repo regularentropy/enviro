@@ -37,6 +37,9 @@ internal static class GridStyleHelper
         grid.ColumnHeadersDefaultCellStyle.SelectionForeColor = ThemePalette.HeaderText;
         grid.RowHeadersDefaultCellStyle.BackColor = ThemePalette.HeaderBackground;
         grid.RowHeadersDefaultCellStyle.ForeColor = ThemePalette.HeaderText;
+
+        // Follow the font/DPI size instead of a fixed pixel height.
+        grid.RowTemplate.Height = grid.Font.Height + 12;
     }
 
     /// <summary>

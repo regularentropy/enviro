@@ -72,6 +72,40 @@ internal static class ControlHelper
         || value.Contains(text, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
+    /// Applies a row-visibility predicate across <paramref name="grid"/> in a single pass and
+    /// returns the number of visible rows.
+    /// </summary>
+    public static int FilterRows(
+        DataGridView grid,
+        Func<DataGridViewRow, bool> predicate,
+        bool clearSelectionOnHide = false)
+    {
+        var visible = 0;
+
+        foreach (DataGridViewRow row in grid.Rows)
+        {
+            var show = predicate(row);
+
+            if (clearSelectionOnHide && !show && row.Selected)
+                row.Selected = false;
+
+            if (row.Visible != show)
+                row.Visible = show;
+
+            if (show)
+                visible++;
+        }
+
+        return visible;
+    }
+
+    /// <summary>
+    /// Formats the match count label for a filtered grid.
+    /// </summary>
+    public static string FormatMatchCount(int visible, int total) =>
+        visible == 0 ? "No matches" : $"{visible} of {total} shown";
+
+    /// <summary>
     /// Esc empties the filter box instead of doing nothing.
     /// </summary>
     /// <param name="filter">The filter box the handler is attached to.</param>
@@ -84,4 +118,26 @@ internal static class ControlHelper
                 e.SuppressKeyPress = true;
             }
         };
+
+    /// <summary>
+    /// Moves <see cref="DataGridView.CurrentCell"/> to the first visible row when the current row
+    /// is missing or hidden, optionally selecting that row.
+    /// </summary>
+    public static void EnsureVisibleCurrentCell(DataGridView grid, bool selectRow = false)
+    {
+        if (grid.CurrentRow is { Visible: true })
+            return;
+
+        var firstVisible = grid.Rows.Cast<DataGridViewRow>().FirstOrDefault(r => r.Visible);
+
+        if (firstVisible is null)
+        {
+            grid.CurrentCell = null;
+            return;
+        }
+
+        grid.CurrentCell = firstVisible.Cells[0];
+        if (selectRow)
+            firstVisible.Selected = true;
+    }
 }

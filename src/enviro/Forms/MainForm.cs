@@ -135,7 +135,7 @@ internal partial class MainForm : Form
         // focus, otherwise a menu click (which does not re-check IsEnabled) would fire mid-text-edit.
         AllTab.SelectedIndexChanged += (_, _) => UpdateActionState();
 
-        foreach (var grid in AllTab.TabPages.Cast<TabPage>().SelectMany(t => t.Controls.OfType<DataGridView>()))
+        foreach (var grid in GetAllGrids())
         {
             grid.SelectionChanged += (_, _) => ScheduleUpdateActionState();
 
@@ -247,34 +247,35 @@ internal partial class MainForm : Form
         var workingAreas = Screen.AllScreens.Select(screen => screen.WorkingArea);
 
         if (WindowGeometry.TryParse(Environment.GetCommandLineArgs(), out var bounds, out var maximized)
-            && WindowGeometry.IsOnScreen(bounds, workingAreas))
-        {
-            StartPosition = FormStartPosition.Manual;
-            Bounds = bounds;
-
-            if (maximized)
-                WindowState = FormWindowState.Maximized;
-
+            && TryApplyBounds(bounds, maximized, workingAreas))
             return;
-        }
 
         // No restart argument: fall back to the bounds persisted on the last close when they
         // still fit entirely inside one screen, so a moved or resized window survives a restart.
         var saved = _configService.Config.WindowBounds;
 
         if (saved is not null
-            && WindowGeometry.IsOnScreen(new Rectangle(saved.X, saved.Y, saved.Width, saved.Height), workingAreas))
-        {
-            StartPosition = FormStartPosition.Manual;
-            Bounds = new Rectangle(saved.X, saved.Y, saved.Width, saved.Height);
-
-            if (_configService.Config.WindowMaximized)
-                WindowState = FormWindowState.Maximized;
-
+            && TryApplyBounds(
+                new Rectangle(saved.X, saved.Y, saved.Width, saved.Height),
+                _configService.Config.WindowMaximized,
+                workingAreas))
             return;
-        }
 
         CenterToScreen();
+    }
+
+    private bool TryApplyBounds(Rectangle bounds, bool maximized, IEnumerable<Rectangle> workingAreas)
+    {
+        if (!WindowGeometry.IsOnScreen(bounds, workingAreas))
+            return false;
+
+        StartPosition = FormStartPosition.Manual;
+        Bounds = bounds;
+
+        if (maximized)
+            WindowState = FormWindowState.Maximized;
+
+        return true;
     }
 
     /// <summary>
@@ -285,12 +286,8 @@ internal partial class MainForm : Form
     {
         AllTab.SelectedIndex = Math.Clamp(_configService.Config.ActiveTab, 0, AllTab.TabPages.Count - 1);
 
-        foreach (var tab in AllTab.TabPages.Cast<TabPage>())
+        foreach (var (type, grid) in GetScopedGrids())
         {
-            if (ControlHelper.GetTabType(tab) is not { } type
-                || tab.Controls.OfType<DataGridView>().FirstOrDefault() is not { } grid)
-                continue;
-
             if (_gridFactory.FilterOf(grid) is { } filter)
                 filter.Text = FilterFor(type);
 
@@ -313,12 +310,8 @@ internal partial class MainForm : Form
         _configService.Config.WindowMaximized = maximized;
         _configService.Config.ActiveTab = AllTab.SelectedIndex;
 
-        foreach (var tab in AllTab.TabPages.Cast<TabPage>())
+        foreach (var (type, grid) in GetScopedGrids())
         {
-            if (ControlHelper.GetTabType(tab) is not { } type
-                || tab.Controls.OfType<DataGridView>().FirstOrDefault() is not { } grid)
-                continue;
-
             SetFilter(type, _gridFactory.FilterOf(grid)?.Text.Trim() ?? string.Empty);
 
             var sorted = grid.Columns.Cast<DataGridViewColumn>()
@@ -327,6 +320,19 @@ internal partial class MainForm : Form
             SetSort(type, sorted is { DataPropertyName: { Length: > 0 } property }
                 ? new SortPreference(property, sorted.HeaderCell.SortGlyphDirection == SortOrder.Descending)
                 : null);
+        }
+    }
+
+    private IEnumerable<DataGridView> GetAllGrids() =>
+        AllTab.TabPages.Cast<TabPage>().SelectMany(t => t.Controls.OfType<DataGridView>());
+
+    private IEnumerable<(EnvironmentalVariableType Type, DataGridView Grid)> GetScopedGrids()
+    {
+        foreach (var tab in AllTab.TabPages.Cast<TabPage>())
+        {
+            if (ControlHelper.GetTabType(tab) is { } type
+                && tab.Controls.OfType<DataGridView>().FirstOrDefault() is { } grid)
+                yield return (type, grid);
         }
     }
 
@@ -679,14 +685,8 @@ internal partial class MainForm : Form
                 }
                 else
                 {
-                    var stagedVersion = _installer.PendingVersion;
-
                     // Recorded before the exit, so the relaunched app can announce the update.
-                    if (stagedVersion is not null)
-                    {
-                        _configService.Config.LastAppliedVersion = stagedVersion;
-                        _configService.Save();
-                    }
+                    RecordPendingUpdateForAnnouncement();
 
                     switch (_installer.ApplyAndRestart())
                     {

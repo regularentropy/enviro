@@ -48,4 +48,16 @@ internal static class ThemeArtwork
 
         return tinted;
     }
+
+    /// <summary>
+    /// Tints the application logo for the active theme, assigns it to <paramref name="target"/>,
+    /// and disposes the tinted bitmap when <paramref name="owner"/> closes.
+    /// </summary>
+    public static void ApplyLogo(PictureBox target, Form owner)
+    {
+        // The logo ships as black ink; recolour it for the active palette so it does not vanish on
+        // a dark window. PictureBox.Dispose does not dispose its Image, so the form owns it.
+        target.Image = Tint(Properties.Resources.pen_square_svgrepo_com);
+        owner.FormClosed += (_, _) => target.Image?.Dispose();
+    }
 }

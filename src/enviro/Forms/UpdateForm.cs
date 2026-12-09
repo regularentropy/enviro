@@ -46,10 +46,7 @@ internal partial class UpdateForm : Form
         // WinForms default.
         Icon = Properties.Resources.favicon;
 
-        // The logo ships as black ink; recolour it for the active palette so it does not vanish on
-        // a dark window.
-        appIcon.Image = ThemeArtwork.Tint(Properties.Resources.pen_square_svgrepo_com);
-        FormClosed += (_, _) => appIcon.Image?.Dispose();
+        ThemeArtwork.ApplyLogo(appIcon, this);
 
         var response = update;
         versionLabel.Text = $"You have v{response.CurrentVersion}. Version v{response.Tag} is available.";
@@ -239,9 +236,9 @@ internal partial class UpdateForm : Form
     {
         // Staged-but-unapplied variable changes live only in this process; say so before restarting.
         if (_hasPendingChanges() &&
-            DialogHelper.ShowConfirm(
-                "There are staged variable changes that are not applied yet. Restarting now applies the update and discards them.\n\nContinue?",
-                "Restart now") != DialogResult.OK)
+            !DialogHelper.ConfirmDiscardPendingChanges(
+                "Restarting now applies the update and discards them",
+                "Restart now"))
         {
             return;
         }

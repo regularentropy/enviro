@@ -47,7 +47,7 @@ internal sealed partial class VariableFileForm : Form
     // Debounces the filter box (~120 ms): each keystroke restarts it and the row walk runs once
     // the typing pauses. It rides the designer's components container, so the form's Dispose
     // releases it with the rest of the components.
-    private readonly System.Windows.Forms.Timer _filterTimer;
+    private readonly DebouncedGridFilter _filterTimer;
 
     /// <param name="title">The window title, e.g. "Export variables".</param>
     /// <param name="direction">Whether the entries travel to a file or into the workspace.</param>
@@ -70,8 +70,6 @@ internal sealed partial class VariableFileForm : Form
         statusColumn.Visible = direction == VariableFileDirection.Import;
         currentValueColumn.Visible = direction == VariableFileDirection.Import;
 
-        // Follow the font/DPI size like the main grid instead of a fixed pixel height.
-        entriesGrid.RowTemplate.Height = entriesGrid.Font.Height + 12;
         GridStyleHelper.ApplyGridTheme(entriesGrid);
         entriesGrid.CurrentCellDirtyStateChanged += GridCurrentCellDirtyStateChanged;
         entriesGrid.CellValueChanged += GridCellValueChanged;
@@ -81,24 +79,7 @@ internal sealed partial class VariableFileForm : Form
         // Keystrokes are debounced; clearing to empty text applies immediately, so Esc stays
         // instant. The timer is added to the designer's components container for disposal.
         components ??= new System.ComponentModel.Container();
-        _filterTimer = new System.Windows.Forms.Timer(components) { Interval = 120 };
-        _filterTimer.Tick += (_, _) =>
-        {
-            _filterTimer.Stop();
-            ApplyFilter();
-        };
-        filterTextBox.TextChanged += (_, _) =>
-        {
-            if (filterTextBox.Text.Trim().Length == 0)
-            {
-                _filterTimer.Stop();
-                ApplyFilter();
-                return;
-            }
-
-            _filterTimer.Stop();
-            _filterTimer.Start();
-        };
+        _filterTimer = new DebouncedGridFilter(filterTextBox, ApplyFilter, container: components);
         ControlHelper.AttachEscClear(filterTextBox);
 
         // Multi-select bulk keys: Space toggles every selected row's checkbox (to the opposite
@@ -247,32 +228,14 @@ internal sealed partial class VariableFileForm : Form
             && _multiSelection.Any(r => r.Index == e.RowIndex)
             && entriesGrid.Rows[e.RowIndex].Cells[e.ColumnIndex].Value is bool newValue)
         {
-            _updatingSelection = true;
-
-            try
-            {
-                foreach (var row in _multiSelection)
-                {
-                    if (row.Index != e.RowIndex
-                        && row.Visible
-                        && row.Tag is VariableFileEntry entry
-                        && IsSelectable(entry))
-                    {
-                        row.Cells[selectedColumn.Index].Value = newValue;
-                        row.Selected = true; // the click collapsed the selection; keep the group
-                    }
-                }
-            }
-            finally
-            {
-                _updatingSelection = false;
-                _pendingGroupClick = false;
-            }
+            SetRowsChecked(
+                _multiSelection.Where(row => row.Index != e.RowIndex && row.Visible),
+                newValue,
+                keepSelected: true);
 
             _multiSelection = entriesGrid.SelectedRows.Count > 1
                 ? entriesGrid.SelectedRows.Cast<DataGridViewRow>().Where(r => r.Visible).ToList()
                 : [];
-            UpdateAcceptState();
         }
     }
 
@@ -303,22 +266,7 @@ internal sealed partial class VariableFileForm : Form
         e.SuppressKeyPress = true;
         entriesGrid.EndEdit();
 
-        _updatingSelection = true;
-
-        try
-        {
-            foreach (var row in selected)
-            {
-                if (row.Tag is VariableFileEntry entry && IsSelectable(entry))
-                    row.Cells[selectedColumn.Index].Value = value;
-            }
-        }
-        finally
-        {
-            _updatingSelection = false;
-        }
-
-        UpdateAcceptState();
+        SetRowsChecked(selected, value);
     }
 
     /// <summary>
@@ -334,20 +282,12 @@ internal sealed partial class VariableFileForm : Form
         _multiSelection = [];
 
         var text = filterTextBox.Text.Trim();
-        var visible = 0;
 
         // Single walk: assign only on change and tally the visible rows in the same pass.
-        foreach (DataGridViewRow row in entriesGrid.Rows)
-        {
-            var show = row.Tag is not VariableFileEntry entry
-                || ControlHelper.MatchesFilter(entry.Name, entry.Value, text);
-
-            if (row.Visible != show)
-                row.Visible = show;
-
-            if (show)
-                visible++;
-        }
+        var visible = ControlHelper.FilterRows(
+            entriesGrid,
+            row => row.Tag is not VariableFileEntry entry
+                || ControlHelper.MatchesFilter(entry.Name, entry.Value, text));
 
         // The footer carries the match count while a filter is active, like the main grids.
         UpdateAcceptState(visible);
@@ -370,19 +310,30 @@ internal sealed partial class VariableFileForm : Form
     private void SetSelection(bool selected)
     {
         entriesGrid.EndEdit();
+        SetRowsChecked(entriesGrid.Rows.Cast<DataGridViewRow>(), selected);
+    }
+
+    private void SetRowsChecked(IEnumerable<DataGridViewRow> rows, bool isChecked, bool keepSelected = false)
+    {
         _updatingSelection = true;
 
         try
         {
-            foreach (var row in entriesGrid.Rows.Cast<DataGridViewRow>())
+            foreach (var row in rows)
             {
                 if (row.Tag is VariableFileEntry entry && IsSelectable(entry))
-                    row.Cells[selectedColumn.Index].Value = selected;
+                {
+                    row.Cells[selectedColumn.Index].Value = isChecked;
+                    if (keepSelected)
+                        row.Selected = true;
+                }
             }
         }
         finally
         {
             _updatingSelection = false;
+            if (keepSelected)
+                _pendingGroupClick = false;
         }
 
         UpdateAcceptState();
@@ -416,8 +367,8 @@ internal sealed partial class VariableFileForm : Form
                 ?? entriesGrid.Rows.Cast<DataGridViewRow>().Count(row => row.Visible);
 
             count = visible == 0
-                ? "No matches"
-                : $"{visible} of {entriesGrid.Rows.Count} shown · {count}";
+                ? ControlHelper.FormatMatchCount(0, entriesGrid.Rows.Count)
+                : $"{ControlHelper.FormatMatchCount(visible, entriesGrid.Rows.Count)} · {count}";
         }
 
         selectionLabel.Text = count;
@@ -432,7 +383,6 @@ internal sealed partial class VariableFileForm : Form
     /// </summary>
     protected override void OnFormClosed(FormClosedEventArgs e)
     {
-        _filterTimer.Stop();
         _filterTimer.Dispose();
         base.OnFormClosed(e);
     }

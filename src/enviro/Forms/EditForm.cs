@@ -53,18 +53,12 @@ internal partial class EditForm : AbstractEntryForm
         _pm_ref is not null
         && (nameTextBox.Text.Trim() != _pm_ref.Name || pathTextBox.Text.Trim() != _pm_ref.Path);
 
-    protected override void RunAction(object sender, EventArgs e)
+    protected override bool CommitEntry(string newName, string newPath)
     {
-        var newName = nameTextBox.Text.Trim();
-        var newPath = pathTextBox.Text.Trim();
-
-        if (!ValidationHelper.ValidateEnvironmentVariableInput(newName, newPath))
-            return;
-
         if (!HasPendingChange())
         {
             DialogHelper.ShowInfo("No changes detected", "Edit");
-            return;
+            return false;
         }
 
         var edit = _scope.ApplyEdit(_pm_ref, newName, newPath);
@@ -72,9 +66,9 @@ internal partial class EditForm : AbstractEntryForm
         if (edit.Model is null)
         {
             DialogHelper.ShowError(edit.Rejection ?? string.Empty, "Validation");
-            return;
+            return false;
         }
 
-        this.Close();
+        return true;
     }
 }

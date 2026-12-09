@@ -68,12 +68,7 @@ internal partial class MainForm
                 row.Selected = row.Visible;
 
             if (grid.CurrentCell is null)
-            {
-                var firstVisible = grid.Rows.Cast<DataGridViewRow>().FirstOrDefault(r => r.Visible);
-
-                if (firstVisible is not null)
-                    grid.CurrentCell = firstVisible.Cells[0];
-            }
+                ControlHelper.EnsureVisibleCurrentCell(grid);
         }
         finally
         {

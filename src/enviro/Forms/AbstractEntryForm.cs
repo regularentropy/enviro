@@ -94,7 +94,19 @@ internal abstract partial class AbstractEntryForm : Form
 
     private void TextBox_Changed(object? sender, EventArgs e) => UpdateActionState();
 
-    protected abstract void RunAction(object sender, EventArgs e);
+    protected void RunAction(object sender, EventArgs e)
+    {
+        var name = nameTextBox.Text.Trim();
+        var path = pathTextBox.Text.Trim();
+
+        if (!ValidationHelper.ValidateEnvironmentVariableInput(name, path))
+            return;
+
+        if (CommitEntry(name, path))
+            this.Close();
+    }
+
+    protected abstract bool CommitEntry(string name, string path);
 
     private void BrowseButtonClicked(object? sender, EventArgs e) =>
         _browseMenu.Show(browseButton, new Point(0, browseButton.Height));

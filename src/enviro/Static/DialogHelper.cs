@@ -46,6 +46,17 @@ internal static class DialogHelper
         Show(message, title, MessageBoxIcon.Question, MessageBoxButtons.OKCancel);
 
     /// <summary>
+    /// Confirms that the user wants to discard staged-but-unapplied changes before a restart.
+    /// </summary>
+    /// <param name="restartAction">Phrase describing what the restart does (e.g., "Restarting as administrator discards them").</param>
+    /// <param name="title">The dialog title.</param>
+    /// <returns>True if the user confirmed, false if cancelled.</returns>
+    public static bool ConfirmDiscardPendingChanges(string restartAction, string title) =>
+        ShowConfirm(
+            $"There are staged variable changes that are not applied yet. {restartAction}.\n\nContinue?",
+            title) == DialogResult.OK;
+
+    /// <summary>
     /// Asks what to do with unapplied changes when the window is closing.
     /// </summary>
     /// <param name="count">The number of changes that have not been applied.</param>

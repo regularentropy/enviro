@@ -29,8 +29,7 @@ internal partial class MainForm
             // typed name, before that extension is appended.
             DefaultFileName = $"enviro-variables-{DateTime.Now:yyyyMMdd}",
         };
-        dialog.Filters.Add(new CommonFileDialogFilter("JSON files", "*.json"));
-        dialog.Filters.Add(new CommonFileDialogFilter("Registration files", "*.reg"));
+        AddVariableFileFilters(dialog);
 
         if (dialog.ShowDialog() != CommonFileDialogResult.Ok)
             return;
@@ -80,11 +79,16 @@ internal partial class MainForm
     /// entries only when this session may write them. The rows are reviewed and applied like any
     /// other edit; Apply writes the registry.
     /// </summary>
+    private static void AddVariableFileFilters(CommonFileDialog dialog)
+    {
+        dialog.Filters.Add(new CommonFileDialogFilter("JSON files", "*.json"));
+        dialog.Filters.Add(new CommonFileDialogFilter("Registration files", "*.reg"));
+    }
+
     private void ImportVariables()
     {
         using var dialog = new CommonOpenFileDialog { Multiselect = false };
-        dialog.Filters.Add(new CommonFileDialogFilter("JSON files", "*.json"));
-        dialog.Filters.Add(new CommonFileDialogFilter("Registration files", "*.reg"));
+        AddVariableFileFilters(dialog);
 
         if (dialog.ShowDialog() != CommonFileDialogResult.Ok)
             return;

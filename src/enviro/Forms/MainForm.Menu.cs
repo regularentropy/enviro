@@ -157,7 +157,7 @@ internal partial class MainForm
 
         item.CheckedChanged += (_, _) =>
         {
-            foreach (var grid in AllTab.TabPages.Cast<TabPage>().SelectMany(t => t.Controls.OfType<DataGridView>()))
+            foreach (var grid in GetAllGrids())
                 _gridFactory.SetDriftOnly(grid, item.Checked);
         };
         return item;
@@ -189,9 +189,9 @@ internal partial class MainForm
     public void RestartAsAdmin(object? sender, EventArgs e)
     {
         if (_envService.HasChanges() &&
-            DialogHelper.ShowConfirm(
-                "There are staged variable changes that are not applied yet. Restarting as administrator discards them.\n\nContinue?",
-                "Restart as administrator") != DialogResult.OK)
+            !DialogHelper.ConfirmDiscardPendingChanges(
+                "Restarting as administrator discards them",
+                "Restart as administrator"))
         {
             return;
         }

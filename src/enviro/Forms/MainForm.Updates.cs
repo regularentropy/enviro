@@ -34,15 +34,20 @@ internal partial class MainForm
             return false;
 
         // Recorded before the exit, so the relaunched app can announce the update once.
+        RecordPendingUpdateForAnnouncement();
+
+        _isRestarting = true;
+        Application.Exit();
+        return true;
+    }
+
+    private void RecordPendingUpdateForAnnouncement()
+    {
         if (_installer.PendingVersion is { } staged)
         {
             _configService.Config.LastAppliedVersion = staged;
             _configService.Save();
         }
-
-        _isRestarting = true;
-        Application.Exit();
-        return true;
     }
 
     private async void checkForUpdatesToolStripMenuItem_Click(object sender, EventArgs e)

@@ -86,9 +86,9 @@ internal sealed class EnvGridFactory : IEnvGridFactory
     // Session-only drift filter state, per grid, in the same mapping style as the filter boxes.
     private readonly Dictionary<DataGridView, bool> _driftOnly = [];
 
-    // One debounce timer per grid, same mapping style: each keystroke restarts it and the Tick
-    // applies the filter once, instead of walking the rows on every keystroke.
-    private readonly Dictionary<DataGridView, System.Windows.Forms.Timer> _filterTimers = [];
+    // One debounce filter controller per grid, same mapping style: each keystroke restarts it
+    // and the Tick applies the filter once, instead of walking the rows on every keystroke.
+    private readonly Dictionary<DataGridView, DebouncedGridFilter> _filterTimers = [];
 
     // Rows the filter currently hides, per grid, so the empty-text fast path can skip the walk
     // when nothing is hidden. New rows default to visible, so after a reset/refill/sort a stale
@@ -141,9 +141,6 @@ internal sealed class EnvGridFactory : IEnvGridFactory
 
         // The palette owns the grid chrome; the state colours still arrive per cell below.
         GridStyleHelper.ApplyGridTheme(grid);
-
-        // Comfortable row density that follows the font/DPI size instead of a fixed pixel value.
-        grid.RowTemplate.Height = grid.Font.Height + 12;
 
         var headerFont = new Font(grid.Font, FontStyle.Bold);
         grid.ColumnHeadersDefaultCellStyle.Font = headerFont;
@@ -234,10 +231,7 @@ internal sealed class EnvGridFactory : IEnvGridFactory
             toolTip.Dispose();
 
             if (_filterTimers.Remove(grid, out var timer))
-            {
-                timer.Stop();
                 timer.Dispose();
-            }
 
             _filters.Remove(grid);
             _filterCounts.Remove(grid);
@@ -362,38 +356,19 @@ internal sealed class EnvGridFactory : IEnvGridFactory
         _filterCounts[grid] = count;
 
         if (_filterTimers.TryGetValue(grid, out var existingTimer))
-        {
-            existingTimer.Stop();
             existingTimer.Dispose();
-        }
 
         // Keystrokes are debounced (~120 ms): each one restarts the timer and the walk runs once
         // the typing pauses. Clearing to empty text applies immediately, so Esc stays instant.
-        var timer = new System.Windows.Forms.Timer { Interval = 120 };
-        timer.Tick += (_, _) =>
-        {
-            timer.Stop();
-
-            // The form can close with a debounce still pending; a disposed grid must not be touched.
-            if (grid.IsDisposed)
-                return;
-
-            ApplyFilter(grid);
-        };
-        _filterTimers[grid] = timer;
-
-        filter.TextChanged += (_, _) =>
-        {
-            if (filter.Text.Trim().Length == 0 && !DriftOnlyOf(grid))
+        _filterTimers[grid] = new DebouncedGridFilter(
+            filter,
+            () =>
             {
-                timer.Stop();
-                ApplyFilter(grid);
-                return;
-            }
-
-            timer.Stop();
-            timer.Start();
-        };
+                // The form can close with a debounce still pending; a disposed grid must not be touched.
+                if (!grid.IsDisposed)
+                    ApplyFilter(grid);
+            },
+            () => DriftOnlyOf(grid));
     }
 
     /// <summary>
@@ -491,28 +466,14 @@ internal sealed class EnvGridFactory : IEnvGridFactory
 
         // Single walk: assign only on change and tally visible and hidden in the same pass. An
         // empty filter with rows still hidden re-shows everything here and resets the count.
-        var visible = 0;
-        var hidden = 0;
+        var visible = ControlHelper.FilterRows(
+            grid,
+            row => row.DataBoundItem is not EnvModel model || Visible(model),
+            clearSelectionOnHide: true);
 
-        foreach (DataGridViewRow row in grid.Rows)
-        {
-            var show = row.DataBoundItem is not EnvModel model || Visible(model);
+        _hiddenRows[grid] = grid.Rows.Count - visible;
 
-            if (!show && row.Selected)
-                row.Selected = false;
-
-            if (row.Visible != show)
-                row.Visible = show;
-
-            if (show)
-                visible++;
-            else
-                hidden++;
-        }
-
-        _hiddenRows[grid] = hidden;
-
-        EnsureVisibleSelection(grid);
+        ControlHelper.EnsureVisibleCurrentCell(grid, selectRow: true);
         UpdateFilterCount(grid, text, driftOnly, visible);
     }
 
@@ -535,9 +496,7 @@ internal sealed class EnvGridFactory : IEnvGridFactory
             return;
         }
 
-        count.Text = visible == 0
-            ? "No matches"
-            : $"{visible} of {grid.Rows.Count} shown";
+        count.Text = ControlHelper.FormatMatchCount(visible, grid.Rows.Count);
     }
 
     /// <summary>
@@ -596,24 +555,4 @@ internal sealed class EnvGridFactory : IEnvGridFactory
         return sb.ToString().TrimEnd('\n');
     }
 
-    /// <summary>
-    /// Moves the selection to the first visible row when the previous one was filtered out.
-    /// </summary>
-    /// <param name="grid">The grid whose selection should be repaired.</param>
-    private static void EnsureVisibleSelection(DataGridView grid)
-    {
-        if (grid.CurrentRow is { Visible: true })
-            return;
-
-        var firstVisible = grid.Rows.Cast<DataGridViewRow>().FirstOrDefault(r => r.Visible);
-
-        if (firstVisible is null)
-        {
-            grid.CurrentCell = null;
-            return;
-        }
-
-        grid.CurrentCell = firstVisible.Cells[0];
-        firstVisible.Selected = true;
-    }
 }

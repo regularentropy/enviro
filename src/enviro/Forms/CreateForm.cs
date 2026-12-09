@@ -26,7 +26,7 @@ internal partial class CreateForm : AbstractEntryForm
         if (name.Length == 0)
             return null;
 
-        var existing = _scope.Contains(name) ? _scope.GetByName(name) : null;
+        var existing = FindExisting(name);
 
         if (existing is null)
             return null;
@@ -36,15 +36,9 @@ internal partial class CreateForm : AbstractEntryForm
             : $"'{existing.Name}' already exists — saving overwrites its value.";
     }
 
-    protected override void RunAction(object sender, EventArgs e)
+    protected override bool CommitEntry(string name, string path)
     {
-        var name = nameTextBox.Text.Trim();
-        var path = pathTextBox.Text.Trim();
-
-        if (!ValidationHelper.ValidateEnvironmentVariableInput(name, path))
-            return;
-
-        var existing = _scope.Contains(name) ? _scope.GetByName(name) : null;
+        var existing = FindExisting(name);
 
         if (existing is not null)
         {
@@ -53,13 +47,14 @@ internal partial class CreateForm : AbstractEntryForm
                 ? $"'{existing.Name}' is marked for deletion.\n\nCreating it restores the row with the value:\n{path}\n\nContinue?"
                 : $"'{existing.Name}' already exists with value:\n{existing.Path}\n\nOverride?";
 
-            var res = DialogHelper.ShowConfirm(message);
-
-            if (res != DialogResult.OK)
-                return;
+            if (DialogHelper.ShowConfirm(message) != DialogResult.OK)
+                return false;
         }
 
         _scope.Upsert(name, path, overwrite: existing is not null);
-        this.Close();
+        return true;
     }
+
+    private EnvModel? FindExisting(string name) =>
+        _scope.Contains(name) ? _scope.GetByName(name) : null;
 }

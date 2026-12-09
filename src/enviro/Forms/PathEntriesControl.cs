@@ -70,8 +70,6 @@ internal partial class PathEntriesControl : UserControl
 
         InitializeComponent();
 
-        // Follow the font/DPI size like the main grid instead of a fixed pixel height.
-        segmentsGrid.RowTemplate.Height = segmentsGrid.Font.Height + 12;
         GridStyleHelper.ApplyGridTheme(segmentsGrid);
 
         segmentsGrid.SelectionChanged += (_, _) => UpdateActionState();

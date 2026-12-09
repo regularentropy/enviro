@@ -1,3 +1,4 @@
+using enviro.Models;
 using enviro.Services;
 using enviro.Static;
 
@@ -14,6 +15,7 @@ internal sealed partial class VariableFileForm : Form
 {
     private readonly IReadOnlyList<VariableFileEntry> _entries;
     private readonly VariableFileDirection _direction;
+    private readonly HashSet<(EnvironmentalVariableType Scope, string Name)>? _preselected;
 
     // Set while a bulk action rewrites many checkboxes, so the footer is refreshed once.
     private bool _updatingSelection;
@@ -33,10 +35,17 @@ internal sealed partial class VariableFileForm : Form
     // releases it with the rest of the components.
     private readonly DebouncedGridFilter _filterTimer;
 
-    public VariableFileForm(string title, VariableFileDirection direction, IReadOnlyList<VariableFileEntry> entries)
+    public VariableFileForm(
+        string title,
+        VariableFileDirection direction,
+        IReadOnlyList<VariableFileEntry> entries,
+        IReadOnlyCollection<(EnvironmentalVariableType Scope, string Name)>? preselected = null)
     {
         _entries = entries;
         _direction = direction;
+        _preselected = direction == VariableFileDirection.Export && preselected is { Count: > 0 }
+            ? new HashSet<(EnvironmentalVariableType Scope, string Name)>(preselected, ScopeNameComparer.Instance)
+            : null;
 
         InitializeComponent();
 
@@ -46,7 +55,9 @@ internal sealed partial class VariableFileForm : Form
             ? "Choose the variables to write to the file."
             : "Choose the variables to merge into the workspace.";
         hintLabel.Text = direction == VariableFileDirection.Export
-            ? "Every variable starts selected; clear the ones the file should not carry. Space or a checkbox click toggles all selected rows, Delete clears them."
+            ? (_preselected is not null
+                ? "Only the variables selected in the grid start checked. Space or a checkbox click toggles all selected rows, Delete clears them."
+                : "Every variable starts selected; clear the ones the file should not carry. Space or a checkbox click toggles all selected rows, Delete clears them.")
             : "Rows listed as Overwrites start unselected. Invalid and machine entries cannot be selected. Space or a checkbox click toggles all selected rows, Delete clears them.";
         statusColumn.Visible = direction == VariableFileDirection.Import;
         currentValueColumn.Visible = direction == VariableFileDirection.Import;
@@ -133,7 +144,8 @@ internal sealed partial class VariableFileForm : Form
 
     private bool IsSelectedByDefault(VariableFileEntry entry) =>
         _direction == VariableFileDirection.Export
-        || entry.Status is VariableFileEntryStatus.New or VariableFileEntryStatus.Unchanged;
+            ? _preselected is null || _preselected.Contains((entry.Scope, entry.Name))
+            : entry.Status is VariableFileEntryStatus.New or VariableFileEntryStatus.Unchanged;
 
     private bool IsSelectable(VariableFileEntry entry) =>
         _direction == VariableFileDirection.Export
@@ -338,4 +350,15 @@ internal sealed partial class VariableFileForm : Form
                 .Where(row => row.Tag is VariableFileEntry && row.Cells[selectedColumn.Index].Value is true)
                 .Select(row => (VariableFileEntry)row.Tag!),
         ];
+
+    private sealed class ScopeNameComparer : IEqualityComparer<(EnvironmentalVariableType Scope, string Name)>
+    {
+        public static readonly ScopeNameComparer Instance = new();
+
+        public bool Equals((EnvironmentalVariableType Scope, string Name) x, (EnvironmentalVariableType Scope, string Name) y) =>
+            x.Scope == y.Scope && string.Equals(x.Name, y.Name, StringComparison.OrdinalIgnoreCase);
+
+        public int GetHashCode((EnvironmentalVariableType Scope, string Name) obj) =>
+            HashCode.Combine(obj.Scope, StringComparer.OrdinalIgnoreCase.GetHashCode(obj.Name));
+    }
 }

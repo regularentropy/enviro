@@ -18,6 +18,17 @@ internal partial class MainForm
             return;
         }
 
+        var preselected = GetActiveGrid() is { } grid
+            && grid.SelectedRows.Count > 1
+            && ControlHelper.GetTabType(grid) is { } activeScope
+                ? ControlHelper.GetSelectedModels(grid).Select(m => (activeScope, m.Name)).ToList()
+                : null;
+
+        using var review = new VariableFileForm("Export variables", VariableFileDirection.Export, entries, preselected);
+
+        if (review.ShowDialog(this) != DialogResult.OK)
+            return;
+
         using var dialog = new CommonSaveFileDialog
         {
             // No default extension: the extension is forced below to match the selected filter,
@@ -48,11 +59,6 @@ internal partial class MainForm
             DialogHelper.ShowConfirm(
                 $"\"{Path.GetFileName(path)}\" already exists in this folder.\nOverwrite it?", "Export variables")
                 != DialogResult.OK)
-            return;
-
-        using var review = new VariableFileForm("Export variables", VariableFileDirection.Export, entries);
-
-        if (review.ShowDialog(this) != DialogResult.OK)
             return;
 
         if (files.Save(path, VariableFile.FromEntries(review.SelectedEntries)) is { } error)

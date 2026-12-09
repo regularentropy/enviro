@@ -18,9 +18,9 @@ public class DriftServiceTests
         return env;
     }
 
-    /// <summary>A fake registry: one dictionary per target, handed out by the injected reader.</summary>
+    /// <summary>A fake registry: one dictionary per scope, handed out by the injected store.</summary>
     private static DriftService NewService(IEnvService env, IDictionary user, IDictionary machine) =>
-        new(env, target => target == EnvironmentVariableTarget.User ? user : machine);
+        new(env, new FakeEnvironmentStore { [EnvironmentalVariableType.User] = user, [EnvironmentalVariableType.Machine] = machine });
 
     private static IDictionary Live(params (string Name, string? Value)[] entries)
     {

@@ -1,0 +1,1 @@
+M:System.Environment.SetEnvironmentVariable(System.String,System.String,System.EnvironmentVariableTarget);Tests must not write the real environment: a user/machine write also broadcasts WM_SETTINGCHANGE to every top-level window and waits for the answers, which stalls the suite and never finishes on CI. Pass a FakeEnvironmentStore (or NullEnvironmentStore) instead.

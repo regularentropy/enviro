@@ -7,7 +7,8 @@ namespace enviro.Tests.Services;
 
 /// <summary>
 /// Tests for the <see cref="EnvAdapter"/> apply run through the internal ApplyAndClean seam:
-/// batched list notifications and the O(1) rename-collision check.
+/// batched list notifications and the O(1) rename-collision check. Every test writes through
+/// <see cref="FakeEnvironmentStore"/>, never the real user environment.
 /// </summary>
 public class EnvAdapterTests
 {
@@ -15,7 +16,8 @@ public class EnvAdapterTests
     public void Apply_run_raises_one_reset_not_per_row_events()
     {
         var env = new EnvService(new UndoHistory());
-        var adapter = new EnvAdapter(env, new FakeLog());
+        var store = new FakeEnvironmentStore();
+        var adapter = new EnvAdapter(env, new FakeLog(), store);
 
         var added = Enumerable.Range(0, 200).Select(i => new EnvModel
         {
@@ -40,23 +42,22 @@ public class EnvAdapterTests
             Assert.Null(failed);
             Assert.Null(error);
             Assert.Equal([ListChangedType.Reset], events);
+            Assert.Equal(200, store.Writes.Count);
+            Assert.All(store.Writes, w => Assert.Equal(EnvironmentalVariableType.User, w.Type));
+            Assert.Equal("value7", store.ValueOf("ENVIRO_O8_7"));
         }
         finally
         {
             env.User.Rows.ListChanged -= handler;
-            for (var i = 0; i < 200; i++)
-                Environment.SetEnvironmentVariable($"ENVIRO_O8_{i}", null, EnvironmentVariableTarget.User);
         }
     }
 
     [Fact]
     public void Chained_rename_does_not_delete_the_key_another_row_now_holds()
     {
-        if (!System.Runtime.InteropServices.RuntimeInformation.IsOSPlatform(System.Runtime.InteropServices.OSPlatform.Windows))
-            Assert.Skip("User-target registry values are only observable on Windows.");
-
         var env = new EnvService(new UndoHistory());
-        var adapter = new EnvAdapter(env, new FakeLog());
+        var store = new FakeEnvironmentStore();
+        var adapter = new EnvAdapter(env, new FakeLog(), store);
 
         var oldRow = new EnvModel
         {
@@ -76,20 +77,16 @@ public class EnvAdapterTests
         };
         ((EnvScope)env.User).Replace([oldRow, holder]);
 
-        try
-        {
-            var (applied, failed, error) = adapter.ApplyAndClean(env.User);
+        var (applied, failed, error) = adapter.ApplyAndClean(env.User);
 
-            Assert.Equal(2, applied);
-            Assert.Null(failed);
-            Assert.Null(error);
-            Assert.Equal("kept", Environment.GetEnvironmentVariable("ENVIRO_O8_OLD", EnvironmentVariableTarget.User));
-            Assert.Equal("new", Environment.GetEnvironmentVariable("ENVIRO_O8_NEW", EnvironmentVariableTarget.User));
-        }
-        finally
-        {
-            Environment.SetEnvironmentVariable("ENVIRO_O8_OLD", null, EnvironmentVariableTarget.User);
-            Environment.SetEnvironmentVariable("ENVIRO_O8_NEW", null, EnvironmentVariableTarget.User);
-        }
+        Assert.Equal(2, applied);
+        Assert.Null(failed);
+        Assert.Null(error);
+
+        // The renamed row's key is owned by the other row now, so it is never removed — the
+        // removal would drop the value the other row's write puts there right after it.
+        Assert.False(store.WasRemoved("ENVIRO_O8_OLD"));
+        Assert.Equal("kept", store.ValueOf("ENVIRO_O8_OLD"));
+        Assert.Equal("new", store.ValueOf("ENVIRO_O8_NEW"));
     }
 }

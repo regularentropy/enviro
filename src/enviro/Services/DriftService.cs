@@ -48,25 +48,18 @@ internal interface IDriftService
 /// thread and registry reads are cheap.
 /// </summary>
 /// <param name="env">The service whose two scopes are checked.</param>
-/// <param name="readVariables">
-/// Reads the live variables of one target; injectable so tests can fake the registry.
-/// </param>
-/// <param name="writeVariable">
-/// Writes one live variable of a target; injectable so tests can fake the registry. A null value
-/// deletes the variable.
+/// <param name="store">
+/// The live environment reads and reverts go through; injectable so tests never touch the real
+/// registry.
 /// </param>
 /// <param name="log">The failure log; the writer's exceptions are logged and swallowed.</param>
 internal sealed class DriftService(
     IEnvService env,
-    Func<EnvironmentVariableTarget, IDictionary>? readVariables = null,
-    Action<string, string?, EnvironmentVariableTarget>? writeVariable = null,
+    IEnvironmentStore? store = null,
     IAppLog? log = null) : IDriftService
 {
     private readonly IEnvService env = env;
-    private readonly Func<EnvironmentVariableTarget, IDictionary> readVariables =
-        readVariables ?? Environment.GetEnvironmentVariables;
-    private readonly Action<string, string?, EnvironmentVariableTarget> writeVariable =
-        writeVariable ?? Environment.SetEnvironmentVariable;
+    private readonly IEnvironmentStore store = store ?? new WindowsEnvironmentStore();
     private readonly IAppLog? log = log;
 
     /// <summary>
@@ -80,7 +73,7 @@ internal sealed class DriftService(
     {
         var live = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
 
-        foreach (System.Collections.DictionaryEntry de in readVariables(EnvTypeConverter.ToTarget(scope.Type)))
+        foreach (System.Collections.DictionaryEntry de in store.Read(scope.Type))
             live[(string)de.Key] = de.Value?.ToString();
 
         // The overlay writes are batched: a check that flips K flags raises one Reset instead of
@@ -205,13 +198,11 @@ internal sealed class DriftService(
         if (scope is null || !canMutate)
             return false;
 
-        var target = EnvTypeConverter.ToTarget(scope.Type);
-
         try
         {
             // An Added row's baseline is absent by definition, so reverting it deletes the
             // variable something outside enviro created.
-            writeVariable(pm.OriginalName, pm.State == EnvironmentalVariableState.Added ? null : pm.OriginalPath, target);
+            store.Write(pm.OriginalName, pm.State == EnvironmentalVariableState.Added ? null : pm.OriginalPath, scope.Type);
         }
         catch (Exception ex)
         {

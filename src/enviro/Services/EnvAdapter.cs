@@ -43,8 +43,16 @@ internal sealed record ApplyResult(
 /// </summary>
 /// <param name="_es">The service managing environmental variables.</param>
 /// <param name="_log">Where a failed write is recorded.</param>
-internal sealed class EnvAdapter(IEnvService _es, IAppLog _log) : IEnvAdapter
+/// <param name="store">
+/// The live environment the run writes into; injectable so tests never touch the real registry.
+/// </param>
+internal sealed class EnvAdapter(
+    IEnvService _es,
+    IAppLog _log,
+    IEnvironmentStore? store = null) : IEnvAdapter
 {
+    private readonly IEnvironmentStore store = store ?? new WindowsEnvironmentStore();
+
     /// <summary>
     /// Applies all pending changes to the system environment variables.
     /// User variables are always applied; machine variables are applied only when the machine
@@ -85,7 +93,6 @@ internal sealed class EnvAdapter(IEnvService _es, IAppLog _log) : IEnvAdapter
     /// <returns>The number of rows written, plus the row and error message that stopped the run (if any).</returns>
     internal (int Applied, EnvModel? Failed, string? Error) ApplyAndClean(IEnvScope scope)
     {
-        var target = EnvTypeConverter.ToTarget(scope.Type);
         var applied = 0;
 
         // Name -> count of pending rows holding it; replaces an O(N) scan per written row. Kept in
@@ -132,20 +139,20 @@ internal sealed class EnvAdapter(IEnvService _es, IAppLog _log) : IEnvAdapter
                         if (!EnvModel.SameName(model.OriginalName, model.Name)
                             && nameCounts.GetValueOrDefault(model.OriginalName) == 0)
                         {
-                            Environment.SetEnvironmentVariable(model.OriginalName, null, target);
+                            store.Write(model.OriginalName, null, scope.Type);
                             oldKeyRemoved = true;
                         }
 
-                        Environment.SetEnvironmentVariable(
+                        store.Write(
                             model.Name,
                             state == EnvironmentalVariableState.Deleted ? null : model.Path,
-                            target);
+                            scope.Type);
                     }
                     catch (Exception ex)
                     {
                         // The new name was never written, so the deleted old key held the only copy.
                         if (oldKeyRemoved)
-                            RestoreOldKey(model, target);
+                            RestoreOldKey(model, scope.Type);
 
                         _log.Error($"Could not write {scope.Type} variable \"{model.Name}\".", ex);
                         return (applied, model, ex.Message);
@@ -177,12 +184,12 @@ internal sealed class EnvAdapter(IEnvService _es, IAppLog _log) : IEnvAdapter
     /// logged and never replaces the original failure.
     /// </remarks>
     /// <param name="model">The renamed row whose old key is gone.</param>
-    /// <param name="target">The hive the row belongs to.</param>
-    private void RestoreOldKey(EnvModel model, EnvironmentVariableTarget target)
+    /// <param name="type">The scope the row belongs to.</param>
+    private void RestoreOldKey(EnvModel model, EnvironmentalVariableType type)
     {
         try
         {
-            Environment.SetEnvironmentVariable(model.OriginalName, model.OriginalPath, target);
+            store.Write(model.OriginalName, model.OriginalPath, type);
         }
         catch (Exception ex)
         {

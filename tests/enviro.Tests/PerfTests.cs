@@ -72,8 +72,11 @@ public class PerfTests(ITestOutputHelper output)
     public void Apply_cleanup_of_8000_rows_stays_linear()
     {
         var env = new EnvService(new UndoHistory());
-        var adapter = new EnvAdapter(env, new FakeLog());
-        static List<EnvModel> Added() => Enumerable.Range(0, 8000).Select(i => new EnvModel
+        // The writes are dropped: a real user-target write also broadcasts WM_SETTINGCHANGE to
+        // every top-level window of the session and waits for the answers, so thousands of them
+        // measure the desktop (and stall a CI runner) instead of the apply loop guarded here.
+        var adapter = new EnvAdapter(env, new FakeLog(), new NullEnvironmentStore());
+        static List<EnvModel> Added(int count) => Enumerable.Range(0, count).Select(i => new EnvModel
         {
             Name = $"ENVIRO_O8_{i}",
             Path = $"value{i}",
@@ -81,32 +84,35 @@ public class PerfTests(ITestOutputHelper output)
             OriginalPath = $"value{i}",
             State = EnvironmentalVariableState.Added,
         }).ToList();
-        ((EnvScope)env.User).Replace(Added());
 
-        try
+        long Measure(int count)
         {
-            // The first full-size runs pay tiered-JIT cost on slow machines (~40 ms vs ~20 ms
-            // steady state, reached only after a few runs), which reads as a false regression;
-            // warm the path up twice and measure the third run so the guard sees the algorithm,
-            // not the jitter.
-            adapter.ApplyAndClean(env.User);
-            ((EnvScope)env.User).Replace(Added());
-            adapter.ApplyAndClean(env.User);
-            ((EnvScope)env.User).Replace(Added());
-
+            ((EnvScope)env.User).Replace(Added(count));
             var sw = Stopwatch.StartNew();
             adapter.ApplyAndClean(env.User);
             sw.Stop();
+            return sw.ElapsedMilliseconds;
+        }
 
-            output.WriteLine($"O8 apply-cleanup, 8000 rows: {sw.ElapsedMilliseconds} ms");
-            Assert.True(sw.ElapsedMilliseconds < 36,
-                $"apply-cleanup of 8000 rows took {sw.ElapsedMilliseconds} ms — per-row collision scan/IndexOf regression? (quadratic baseline 77 ms, linear ~17 ms)");
-        }
-        finally
-        {
-            for (var i = 0; i < 8000; i++)
-                Environment.SetEnvironmentVariable($"ENVIRO_O8_{i}", null, EnvironmentVariableTarget.User);
-        }
+        // The first full-size runs pay tiered-JIT cost, which reads as a false regression; warm
+        // the path up until it is promoted so the guard sees the algorithm, not the jitter.
+        for (var warm = 0; warm < 6; warm++)
+            Measure(8000);
+
+        // Best of five: a GC or a scheduler pre-emption inflates a single run, and the ratio of
+        // two inflated runs says nothing about the algorithm. The fastest run is the quiet one.
+        long Best(int count) => Enumerable.Range(0, 5).Select(_ => Measure(count)).Min();
+
+        var small = Best(2000);
+        var large = Best(8000);
+
+        output.WriteLine($"O8 apply-cleanup: 2000 rows {small} ms, 8000 rows {large} ms");
+
+        // Four times the rows: a linear run costs about four times as much, a per-row collision
+        // scan/IndexOf about sixteen. The bound sits between the two, and unlike a wall-clock
+        // ceiling it does not move with the speed of the machine that runs it.
+        Assert.True(large < Math.Max(small, 1) * 10,
+            $"apply-cleanup grew from {small} ms at 2000 rows to {large} ms at 8000 rows — per-row collision scan/IndexOf regression? (linear ~4x, quadratic ~16x)");
     }
 
     [Fact]

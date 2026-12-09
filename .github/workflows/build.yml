@@ -7,6 +7,8 @@ permissions:
 jobs:
   build:
     runs-on: windows-latest
+    # A hung step must fail the run in minutes, not sit until someone cancels it by hand.
+    timeout-minutes: 30
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -19,6 +21,8 @@ jobs:
       - name: Build
         run: dotnet build enviro.slnx --configuration Release --no-restore
       - name: Test
+        # The suite is headless and finishes in seconds; anything near this bound is a hang.
+        timeout-minutes: 10
         run: dotnet test --solution enviro.slnx --configuration Release --no-build
       - name: Publish
         run: dotnet publish src/enviro/enviro.csproj --configuration Release --output ./publish/win-x64 --runtime win-x64 --self-contained true /p:PublishSingleFile=true /p:DebugType=none
@@ -148,7 +152,15 @@ jobs:
           $zip = "./Enviro-$ver-win-x64-portable.zip"
           if (-not (Test-Path $zip)) { throw "portable zip missing: $zip" }
           $files += $zip
-          gh api -X POST /repos/$env:GITHUB_REPOSITORY/releases -f tag_name=$tag -f name=$tag -F draft=true -f make_latest=false
+          # A re-run of the same version must reuse the release an earlier attempt created:
+          # GitHub rejects a duplicate tag with 422 already_exists. Drafts are visible in the
+          # list endpoint (the by-tag endpoint does not resolve unpublished drafts).
+          $existing = @(gh api "/repos/$env:GITHUB_REPOSITORY/releases?per_page=100" |
+            ConvertFrom-Json |
+            Where-Object { $_.tag_name -eq $tag })
+          if ($existing.Count -eq 0) {
+            gh api -X POST /repos/$env:GITHUB_REPOSITORY/releases -f tag_name=$tag -f name=$tag -F draft=true -f make_latest=false
+          }
           gh release upload $tag $files --clobber
       - name: Upload portable zip artifact
         uses: actions/upload-artifact@v4

@@ -13,11 +13,11 @@ public class DriftActionTests
         row.LiveValue = liveValue;
     }
 
-    private static (DriftService Svc, List<(string Name, string? Value, EnvironmentVariableTarget Target)> Writes) WriterService(IEnvService env) 
+    private static (DriftService Svc, List<(string Name, string? Value, EnvironmentalVariableType Type)> Writes) WriterService(IEnvService env)
     {
-        var writes = new List<(string Name, string? Value, EnvironmentVariableTarget Target)>();
-        var svc = new DriftService(env, writeVariable: (name, value, target) => writes.Add((name, value, target)));
-        return (svc, writes);
+        var store = new FakeEnvironmentStore();
+        var svc = new DriftService(env, store);
+        return (svc, store.Writes);
     }
 
     // ---- EnvScope.AcceptDrift ----
@@ -159,7 +159,7 @@ public class DriftActionTests
         var write = Assert.Single(writes);
         Assert.Equal("A", write.Name);
         Assert.Equal("baseline", write.Value);
-        Assert.Equal(EnvironmentVariableTarget.User, write.Target);
+        Assert.Equal(EnvironmentalVariableType.User, write.Type);
         Assert.False(row.IsDrifted);
         Assert.Null(row.LiveValue);
     }
@@ -179,7 +179,7 @@ public class DriftActionTests
         var write = Assert.Single(writes);
         Assert.Equal("NEW", write.Name);
         Assert.Null(write.Value);
-        Assert.Equal(EnvironmentVariableTarget.User, write.Target);
+        Assert.Equal(EnvironmentalVariableType.User, write.Type);
         Assert.False(row.IsDrifted);
         Assert.Null(row.LiveValue);
     }
@@ -276,7 +276,7 @@ public class DriftActionTests
         ((EnvScope)env.User).Replace([row]);
         FlagDrift(row, "setx wrote this");
         var log = new FakeLog();
-        var svc = new DriftService(env, writeVariable: (_, _, _) => throw new IOException("registry is locked"), log: log);
+        var svc = new DriftService(env, new FakeEnvironmentStore { WriteError = new IOException("registry is locked") }, log);
 
         var reverted = svc.Revert(row);
 

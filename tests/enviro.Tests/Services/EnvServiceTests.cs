@@ -30,7 +30,7 @@ public class EnvServiceTests
         };
         var service = new EnvService(
             history,
-            target => target == EnvironmentVariableTarget.User ? userVars : new System.Collections.Specialized.OrderedDictionary());
+            new FakeEnvironmentStore { [EnvironmentalVariableType.User] = userVars });
 
         Assert.Equal(["A", "a"], service.User.Rows.Cast<EnvModel>().Select(r => r.Name).ToArray());
     }

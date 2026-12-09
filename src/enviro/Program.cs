@@ -66,6 +66,8 @@ namespace enviro
             services.AddSingleton<IAppLog>(appLog);
             services.AddSingleton<IAdminChecker, ProcessAdminChecker>();
             services.AddSingleton(DetectInstalledMode(appLog));
+            // One store for every service that touches the live environment.
+            services.AddSingleton<IEnvironmentStore, WindowsEnvironmentStore>();
             services.AddSingleton<IEnvService, EnvService>();
             services.AddSingleton<IUndoHistory, UndoHistory>();
 

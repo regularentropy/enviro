@@ -72,7 +72,7 @@ internal interface IEnvService
 /// </summary>
 internal sealed class EnvService : IEnvService
 {
-    private readonly Func<EnvironmentVariableTarget, System.Collections.IDictionary> readVariables;
+    private readonly IEnvironmentStore store;
     private readonly IUndoHistory _undoHistory;
     private readonly EnvScope user;
     private readonly EnvScope machine;
@@ -82,9 +82,13 @@ internal sealed class EnvService : IEnvService
     /// Loads all environmental variables from the system.
     /// </summary>
     /// <param name="undoHistory">The history every workspace mutation is recorded on.</param>
-    public EnvService(IUndoHistory undoHistory, Func<EnvironmentVariableTarget, System.Collections.IDictionary>? readVariables = null)
+    /// <param name="store">
+    /// The live environment both scopes are loaded from; injectable so tests never read the real
+    /// registry.
+    /// </param>
+    public EnvService(IUndoHistory undoHistory, IEnvironmentStore? store = null)
     {
-        this.readVariables = readVariables ?? Environment.GetEnvironmentVariables;
+        this.store = store ?? new WindowsEnvironmentStore();
         _undoHistory = undoHistory;
         user = new EnvScope(EnvironmentalVariableType.User, undoHistory);
         machine = new EnvScope(EnvironmentalVariableType.Machine, undoHistory);
@@ -194,8 +198,8 @@ internal sealed class EnvService : IEnvService
     {
         // Read both scopes before touching the lists: a throw while reading must leave the
         // rows the user is looking at untouched.
-        var userRows = LoadVariables(EnvironmentVariableTarget.User);
-        var machineRows = LoadVariables(EnvironmentVariableTarget.Machine);
+        var userRows = LoadVariables(EnvironmentalVariableType.User);
+        var machineRows = LoadVariables(EnvironmentalVariableType.Machine);
 
         user.Replace(userRows);
         machine.Replace(machineRows);
@@ -205,14 +209,14 @@ internal sealed class EnvService : IEnvService
     }
 
     /// <summary>
-    /// Reads environmental variables from the specified target into a fresh, name-ordered list.
+    /// Reads one scope's live variables into a fresh, name-ordered list.
     /// </summary>
-    /// <param name="target">The environment variable target (User or Machine).</param>
-    private List<EnvModel> LoadVariables(EnvironmentVariableTarget target)
+    /// <param name="type">The scope to load (User or Machine).</param>
+    private List<EnvModel> LoadVariables(EnvironmentalVariableType type)
     {
         var variables = new List<EnvModel>();
 
-        foreach (System.Collections.DictionaryEntry de in readVariables(target))
+        foreach (System.Collections.DictionaryEntry de in store.Read(type))
         {
             var name = de.Key?.ToString() ?? string.Empty;
             var path = de.Value?.ToString() ?? string.Empty;

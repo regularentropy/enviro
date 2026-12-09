@@ -21,7 +21,7 @@ public class DriftAuditTests
     private static (DriftService Svc, FakeLog Log) Audited(IEnvService env, IDictionary user, IDictionary machine)
     {
         var log = new FakeLog();
-        var svc = new DriftService(env, target => target == EnvironmentVariableTarget.User ? user : machine, log: log);
+        var svc = new DriftService(env, new FakeEnvironmentStore { [EnvironmentalVariableType.User] = user, [EnvironmentalVariableType.Machine] = machine }, log);
         return (svc, log);
     }
 
@@ -131,7 +131,7 @@ public class DriftAuditTests
         row.IsDrifted = true;
         row.LiveValue = "setx wrote this";
         var log = new FakeLog();
-        var svc = new DriftService(env, writeVariable: (_, _, _) => { }, log: log);
+        var svc = new DriftService(env, new FakeEnvironmentStore(), log);
 
         var reverted = svc.Revert(row);
 

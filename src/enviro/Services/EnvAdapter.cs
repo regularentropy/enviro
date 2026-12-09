@@ -136,7 +136,8 @@ internal sealed class EnvAdapter(
                         // the name, so the old key is safely removable. The row itself is never its
                         // own bucket, because a row whose name equals its original name is excluded
                         // by the SameName guard.
-                        if (!EnvModel.SameName(model.OriginalName, model.Name)
+                        if (state != EnvironmentalVariableState.Added
+                            && !EnvModel.SameName(model.OriginalName, model.Name)
                             && nameCounts.GetValueOrDefault(model.OriginalName) == 0)
                         {
                             store.Write(model.OriginalName, null, scope.Type);

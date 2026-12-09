@@ -19,6 +19,12 @@ internal static class RegeditHelper
         Enum.IsDefined(type) ? EnvTypeConverter.ToRegistryKeyPath(type) : string.Empty;
 
     /// <summary>
+    /// The <c>LastKey</c> value regedit expects: <c>Computer\&lt;hive&gt;\...</c>.
+    /// </summary>
+    public static string LastKeyValue(EnvironmentalVariableType type) =>
+        KeyPath(type) is { Length: > 0 } path ? $"Computer\\{path}" : string.Empty;
+
+    /// <summary>
     /// Opens regedit focused on the scope key. Launching an external editor is best effort;
     /// a failure (missing regedit, denied registry write, non-Windows platform) is reported
     /// by the return value instead of an exception.
@@ -30,12 +36,12 @@ internal static class RegeditHelper
             Registry.SetValue(
                 @"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Applets\Regedit",
                 "LastKey",
-                KeyPath(type));
+                LastKeyValue(type));
             // Absolute path: a bare "regedit.exe" resolves through the executable search order,
             // which includes the user-writable install dir — a planted regedit.exe would run,
             // elevated in an admin session. The Windows folder is not user-writable.
             var regeditPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "regedit.exe");
-            Process.Start(new ProcessStartInfo { FileName = regeditPath, UseShellExecute = true });
+            using var _ = Process.Start(new ProcessStartInfo { FileName = regeditPath, Arguments = "/m", UseShellExecute = true });
             return true;
         }
         catch (Exception)

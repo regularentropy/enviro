@@ -347,4 +347,23 @@ public class RegFileServiceTests : IDisposable
         Assert.Single(_log.Entries);                   // the skipped smuggler is logged
     }
 
+    [Fact]
+    public void Read_regedit4_decodes_hex2_as_single_byte_ansi_for_odd_and_even_byte_counts()
+    {
+        var path = TempFile("regedit4-hex2.reg");
+        File.WriteAllText(path,
+            "REGEDIT4\r\n\r\n" +
+            "[HKEY_CURRENT_USER\\Environment]\r\n" +
+            "\"EVEN_LEN\"=hex(2):25,53,79,73,74,65,6d,52,6f,6f,74,25,00\r\n" +
+            "\"ODD_LEN\"=hex(2):25,54,45,4d,50,25,5c,00\r\n",
+            Encoding.ASCII);
+
+        var (file, error) = _service.Read(path);
+
+        Assert.Null(error);
+        Assert.NotNull(file?.User);
+        Assert.Equal("%SystemRoot%", file!.User!["EVEN_LEN"]);
+        Assert.Equal(@"%TEMP%\", file.User!["ODD_LEN"]);
+    }
+
 }

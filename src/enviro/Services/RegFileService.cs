@@ -74,7 +74,7 @@ internal sealed class RegFileService(IAppLog log, IVariableFileService variableF
         if (header is not (Header or "REGEDIT4"))
             return (null, AtomicFile.Fail(log, path, "The file is not a registry export (missing the 'Windows Registry Editor Version 5.00' or 'REGEDIT4' header)."));
 
-        return (ParseLogicalLines(path, lines[(headerIndex + 1)..]), null);
+        return (ParseLogicalLines(path, lines[(headerIndex + 1)..], header == "REGEDIT4"), null);
     }
 
     /// <inheritdoc />
@@ -174,7 +174,7 @@ internal sealed class RegFileService(IAppLog log, IVariableFileService variableF
     /// <param name="path">The file that was read, for the log.</param>
     /// <param name="physicalLines">The physical lines below the version header.</param>
     /// <returns>The document the file holds.</returns>
-    private VariableFile ParseLogicalLines(string path, string[] physicalLines)
+    private VariableFile ParseLogicalLines(string path, string[] physicalLines, bool isRegedit4)
     {
         var user = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         var machine = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -236,7 +236,7 @@ internal sealed class RegFileService(IAppLog log, IVariableFileService variableF
 
             if (body.StartsWith("hex(2):", StringComparison.OrdinalIgnoreCase))
             {
-                var value = DecodeHex2(body["hex(2):".Length..]);
+                var value = DecodeHex2(body["hex(2):".Length..], isRegedit4);
                 if (value is not null)
                 {
                     if (target is not null)
@@ -274,7 +274,7 @@ internal sealed class RegFileService(IAppLog log, IVariableFileService variableF
     /// </summary>
     /// <param name="body">The byte list as regedit holds it, e.g. "25,00,50,00".</param>
     /// <returns>The value, or null when the body is malformed or a byte cannot be parsed.</returns>
-    private static string? DecodeHex2(string body)
+    private static string? DecodeHex2(string body, bool isRegedit4)
     {
         var bytes = new List<byte>();
 
@@ -288,6 +288,14 @@ internal sealed class RegFileService(IAppLog log, IVariableFileService variableF
                 return null;
 
             bytes.Add((byte)value);
+        }
+
+        if (isRegedit4)
+        {
+            Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+            var ansi = Encoding.GetEncoding(CultureInfo.CurrentCulture.TextInfo.ANSICodePage);
+            var ansiText = ansi.GetString([.. bytes]);
+            return ansiText.EndsWith('\0') ? ansiText[..^1] : ansiText;
         }
 
         // An odd byte count would truncate the last UTF-16LE code unit; refuse instead.

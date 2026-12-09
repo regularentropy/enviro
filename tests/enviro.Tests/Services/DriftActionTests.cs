@@ -269,4 +269,26 @@ public class DriftActionTests
         Assert.Equal("setx wrote this", row.LiveValue);
         Assert.Single(log.Entries);
     }
+
+    [Fact]
+    public void AcceptDrift_on_an_externally_deleted_row_does_not_redrift_on_next_check()
+    {
+        var env = new EnvService(new UndoHistory());
+        var row = Workspace.Row("A", "v");
+        ((EnvScope)env.User).Replace([row]);
+        var store = new FakeEnvironmentStore(); // A is absent from live registry
+        var svc = new DriftService(env, store, new FakeLog());
+
+        svc.CheckScope(env.User);
+        Assert.True(row.IsDrifted);
+        Assert.Null(row.LiveValue);
+
+        env.User.AcceptDrift(row);
+        Assert.False(row.IsDrifted);
+        Assert.Equal(EnvironmentalVariableState.Deleted, row.State);
+
+        svc.CheckScope(env.User);
+        Assert.False(row.IsDrifted);
+        Assert.Null(row.LiveValue);
+    }
 }

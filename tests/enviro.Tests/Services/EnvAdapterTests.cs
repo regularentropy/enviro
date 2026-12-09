@@ -89,4 +89,25 @@ public class EnvAdapterTests
         Assert.Equal("kept", store.ValueOf("ENVIRO_O8_OLD"));
         Assert.Equal("new", store.ValueOf("ENVIRO_O8_NEW"));
     }
+
+    [Fact]
+    public void Apply_of_a_renamed_Added_row_does_not_delete_or_restore_OriginalName()
+    {
+        var env = new EnvService(new UndoHistory());
+        var store = new FakeEnvironmentStore();
+        store[EnvironmentalVariableType.User]["X"] = "external";
+        var adapter = new EnvAdapter(env, new FakeLog(), store);
+
+        env.User.Upsert("X", "v1", overwrite: true);
+        var row = env.User.GetByName("X")!;
+        env.User.ApplyEdit(row, "Y", "v1");
+
+        var (applied, failed, error) = adapter.ApplyAndClean(env.User);
+
+        Assert.Equal(1, applied);
+        Assert.Null(failed);
+        Assert.Null(error);
+        Assert.False(store.WasRemoved("X"));
+        Assert.Equal("v1", store.ValueOf("Y"));
+    }
 }

@@ -82,4 +82,56 @@ public class EnvScopeEdgeCaseTests
         Assert.False(scope.Contains(" FOO"));
         Assert.False(scope.Contains("FOO "));
     }
+
+    [Fact]
+    public void Reset_and_Restore_do_not_create_duplicate_names_when_OriginalName_was_taken()
+    {
+        var (scope, _) = NewScope();
+        scope.Replace([Workspace.Row("A", "v1")]);
+        var first = scope.GetByName("A")!;
+        scope.ApplyEdit(first, "B", "v1");
+        scope.Upsert("A", "vNew", overwrite: false);
+
+        scope.Reset(first);
+        Assert.Equal("B", first.Name);
+        Assert.Single(scope.Rows.Cast<EnvModel>(), r => EnvModel.SameName(r.Name, "A"));
+
+        scope.Delete(first);
+        scope.Restore(first);
+        Assert.Equal("B", first.Name);
+        Assert.Equal(EnvironmentalVariableState.Deleted, first.State);
+    }
+
+    [Fact]
+    public void Upsert_on_a_renamed_then_deleted_row_keeps_the_requested_name()
+    {
+        var (scope, _) = NewScope();
+        scope.Replace([Workspace.Row("FOO", "v1")]);
+        var row = scope.GetByName("FOO")!;
+        scope.ApplyEdit(row, "BAR", "v1");
+        scope.Delete(row);
+
+        var outcome = scope.Upsert("BAR", "v2", overwrite: false);
+
+        Assert.Equal(UpsertOutcome.Overridden, outcome);
+        Assert.Equal("BAR", row.Name);
+        Assert.Equal("v2", row.Path);
+        Assert.Equal(EnvironmentalVariableState.Modified, row.State);
+    }
+
+    [Fact]
+    public void Import_over_pending_rename_cancels_rename_when_baseline_name_is_imported()
+    {
+        var (scope, _) = NewScope();
+        scope.Replace([Workspace.Row("FOO", "v1")]);
+        var row = scope.GetByName("FOO")!;
+        scope.ApplyEdit(row, "BAR", "v2");
+
+        var outcome = scope.Import([new KeyValuePair<string, string>("FOO", "v2")]);
+
+        Assert.Equal(1, outcome.Overwritten);
+        Assert.Equal("FOO", row.Name);
+        Assert.Equal("v2", row.Path);
+        Assert.False(scope.Contains("BAR"));
+    }
 }

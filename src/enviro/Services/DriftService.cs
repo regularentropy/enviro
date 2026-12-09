@@ -89,7 +89,8 @@ internal sealed class DriftService(
             {
                 var baseline = row.State == EnvironmentalVariableState.Added ? null : row.OriginalPath;
                 live.TryGetValue(row.OriginalName, out var liveValue);
-                var drifted = !string.Equals(liveValue, baseline, StringComparison.Ordinal);
+                var drifted = !(row.State == EnvironmentalVariableState.Deleted && liveValue is null)
+                    && !string.Equals(liveValue, baseline, StringComparison.Ordinal);
                 var newLive = drifted ? liveValue : null;
 
                 // Log the rising edge only: a flag that stays true across checks must not spam the

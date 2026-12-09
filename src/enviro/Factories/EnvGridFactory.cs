@@ -288,7 +288,7 @@ internal sealed class EnvGridFactory : IEnvGridFactory
                 {
                     if (cf.CreateForEmptyArea(grid) is { } emptyMenu)
                     {
-                        emptyMenu.Closed += (_, _) => emptyMenu.Dispose();
+                        DisposeOnClose(emptyMenu, grid);
                         emptyMenu.Show(grid, e.Location);
                     }
                     return;
@@ -309,7 +309,7 @@ internal sealed class EnvGridFactory : IEnvGridFactory
                     return;
 
                 var cms = cf.CreateForRow(grid, model);
-                cms.Closed += (_, _) => cms.Dispose();
+                DisposeOnClose(cms, grid);
                 cms.Show(grid, e.Location);
             }
         };
@@ -430,6 +430,15 @@ internal sealed class EnvGridFactory : IEnvGridFactory
     /// visible row; when nothing matches, the current cell is cleared.
     /// </summary>
     /// <param name="grid">The grid whose filter should be applied.</param>
+    private static void DisposeOnClose(ContextMenuStrip menu, DataGridView grid) =>
+        menu.Closed += (_, _) =>
+        {
+            if (grid.IsHandleCreated && !grid.IsDisposed)
+                grid.BeginInvoke(menu.Dispose);
+            else
+                menu.Dispose();
+        };
+
     private void ApplyFilter(DataGridView grid)
     {
         // A direct caller (list change, sort, drift toggle, clear) must not be overtaken by a
@@ -464,6 +473,9 @@ internal sealed class EnvGridFactory : IEnvGridFactory
         foreach (DataGridViewRow row in grid.Rows)
         {
             var show = row.DataBoundItem is not EnvModel model || Visible(model);
+
+            if (!show && row.Selected)
+                row.Selected = false;
 
             if (row.Visible != show)
                 row.Visible = show;

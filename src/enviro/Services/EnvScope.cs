@@ -595,13 +595,34 @@ internal sealed class EnvScope(EnvironmentalVariableType type, IUndoHistory hist
         if (existing.State == EnvironmentalVariableState.Deleted)
         {
             // Restore first: Update is a no-op on a deleted row, so the order carries the value.
-            Restore(existing);
+            // If the caller asked for a different name than OriginalName (e.g. a renamed-then-deleted
+            // row), keep or rename to the requested name without colliding on OriginalName.
+            if (EnvModel.SameName(existing.OriginalName, name))
+            {
+                Restore(existing);
+            }
+            else
+            {
+                Mutate(deltas =>
+                {
+                    var before = RowFields.Of(existing);
+                    existing.Name = name;
+                    existing.State = _appliedDeleted.Contains(existing)
+                        ? EnvironmentalVariableState.Added
+                        : EnvironmentalVariableState.Modified;
+                    Record(deltas, existing, before);
+                });
+            }
+
             Update(existing, value);
             return UpsertOutcome.Overridden;
         }
 
         if (!overwrite)
             return UpsertOutcome.Refused;
+
+        if (!EnvModel.SameName(existing.Name, name))
+            Rename(existing.Name, name);
 
         Update(existing, value);
         return UpsertOutcome.Overridden;
@@ -637,14 +658,12 @@ internal sealed class EnvScope(EnvironmentalVariableType type, IUndoHistory hist
         // resolves to the row this batch created.
         var byName = new Dictionary<string, EnvModel>(EnvModel.NameComparer);
 
-        // Each row is indexed under its current name AND its baseline, the same rule AddExternal
-        // applies: an entry carrying the baseline of a pending-renamed row resolves to that row
-        // (cancelling the rename) instead of creating a duplicate under the baseline name.
+        // Each row is indexed under its baseline first and its current name second so a row
+        // currently holding a name always wins over another row's freed OriginalName.
         foreach (var row in rows)
-        {
-            byName[row.Name] = row;
             byName[row.OriginalName] = row;
-        }
+        foreach (var row in rows)
+            byName[row.Name] = row;
 
         try
         {
@@ -685,8 +704,10 @@ internal sealed class EnvScope(EnvironmentalVariableType type, IUndoHistory hist
                         continue;
                     }
 
-                    // The file already says what the row says: leave the row (and its state) alone.
+                    // The file already says what the row says: leave the row (and its state) alone,
+                    // unless the row was pending-renamed away from the incoming name.
                     if (existing.State != EnvironmentalVariableState.Deleted
+                        && EnvModel.SameName(existing.Name, name)
                         && string.Equals(existing.Path, value, StringComparison.Ordinal))
                     {
                         unchanged++;
@@ -695,11 +716,18 @@ internal sealed class EnvScope(EnvironmentalVariableType type, IUndoHistory hist
                 }
 
                 // Import merges and overwrites; it never deletes, so an upsert cannot refuse.
+                var priorName = existing?.Name;
                 var outcome = ResolveUpsert(existing, name, value, overwrite: true, out var resolved);
 
-                // That call can restore a deleted row under its baseline name, so the index follows
-                // the name the row holds now instead of the entry's spelling; the baseline key stays
-                // indexed too, keeping both lookup paths of the initial build.
+                // That call can restore a deleted row under its baseline name or cancel a pending
+                // rename, so drop any freed current-name key and re-index under the name the row
+                // holds now plus its baseline.
+                if (priorName is not null
+                    && !EnvModel.SameName(priorName, resolved.Name)
+                    && byName.TryGetValue(priorName, out var priorHolder)
+                    && ReferenceEquals(priorHolder, resolved))
+                    byName.Remove(priorName);
+
                 byName.Remove(name);
                 byName.Remove(resolved.OriginalName);
                 byName[resolved.Name] = resolved;
@@ -848,8 +876,14 @@ internal sealed class EnvScope(EnvironmentalVariableType type, IUndoHistory hist
     /// Resets a modified environmental variable to its baseline: the original name and value.
     /// </summary>
     /// <param name="pm">The model to reset.</param>
+    private bool HasOtherWithName(EnvModel pm, string name) =>
+        rows.Any(r => !ReferenceEquals(r, pm) && EnvModel.SameName(r.Name, name));
+
     public void Reset(EnvModel pm) => Mutate(deltas =>
     {
+        if (!EnvModel.SameName(pm.Name, pm.OriginalName) && HasOtherWithName(pm, pm.OriginalName))
+            return;
+
         var before = RowFields.Of(pm);
         pm.Name = pm.OriginalName;
         pm.Path = pm.OriginalPath;
@@ -868,6 +902,9 @@ internal sealed class EnvScope(EnvironmentalVariableType type, IUndoHistory hist
     /// <param name="pm">The model to restore.</param>
     public void Restore(EnvModel pm) => Mutate(deltas =>
     {
+        if (!EnvModel.SameName(pm.Name, pm.OriginalName) && HasOtherWithName(pm, pm.OriginalName))
+            return;
+
         var before = RowFields.Of(pm);
         pm.Name = pm.OriginalName;
         pm.Path = pm.OriginalPath; // restore the baseline value too, mirroring Reset
@@ -919,6 +956,9 @@ internal sealed class EnvScope(EnvironmentalVariableType type, IUndoHistory hist
     public void AcceptDrift(EnvModel pm) => Mutate(deltas =>
     {
         if (!pm.IsDrifted)
+            return;
+
+        if (!EnvModel.SameName(pm.Name, pm.OriginalName) && HasOtherWithName(pm, pm.OriginalName))
             return;
 
         var before = RowFields.Of(pm);

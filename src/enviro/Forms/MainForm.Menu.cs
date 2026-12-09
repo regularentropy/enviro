@@ -188,6 +188,14 @@ internal partial class MainForm
 
     public void RestartAsAdmin(object? sender, EventArgs e)
     {
+        if (_envService.HasChanges() &&
+            DialogHelper.ShowConfirm(
+                "There are staged variable changes that are not applied yet. Restarting as administrator discards them.\n\nContinue?",
+                "Restart as administrator") != DialogResult.OK)
+        {
+            return;
+        }
+
         // Kept for this process tree only: the elevated instance reads it from its command line,
         // so nothing is persisted and a later launch (or a reboot) starts centred.
         var bounds = WindowGeometry.CurrentBounds(this, out var maximized);
@@ -202,7 +210,7 @@ internal partial class MainForm
         };
         try
         {
-            Process.Start(proc);
+            using var _ = Process.Start(proc);
         }
         catch (Win32Exception ex) when (ex.NativeErrorCode == 1223)
         {
@@ -210,6 +218,12 @@ internal partial class MainForm
             DialogHelper.ShowInfo(
                 "Elevation was cancelled. The Machine tab stays read-only.",
                 "Run as Administrator");
+            return;
+        }
+        catch (Win32Exception ex)
+        {
+            _log.Error("Could not restart as administrator.", ex);
+            DialogHelper.ShowError($"Could not restart as administrator: {ex.Message}", "Run as Administrator");
             return;
         }
 

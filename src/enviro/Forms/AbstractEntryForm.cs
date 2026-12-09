@@ -64,9 +64,10 @@ internal abstract partial class AbstractEntryForm : Form
     /// </summary>
     protected void UpdateActionState()
     {
-        var error = ValidationHelper.InputError(nameTextBox.Text, pathTextBox.Text) ?? CustomWarning();
+        var error = ValidationHelper.InputError(nameTextBox.Text, pathTextBox.Text);
+        var warning = error is null ? CustomWarning() : null;
 
-        errorLabel.Text = error ?? string.Empty;
+        errorLabel.Text = error ?? warning ?? string.Empty;
         addButton.Enabled = HasPendingChange() && error is null;
     }
 

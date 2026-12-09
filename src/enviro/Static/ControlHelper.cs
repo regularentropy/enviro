@@ -24,6 +24,7 @@ internal static class ControlHelper
     /// <returns>The selected models, in row order; empty when nothing is selected.</returns>
     public static IReadOnlyList<EnvModel> GetSelectedModels(DataGridView grid) =>
         [.. grid.SelectedRows.Cast<DataGridViewRow>()
+            .Where(row => row.Visible)
             .OrderBy(row => row.Index)
             .Select(row => row.DataBoundItem as EnvModel)
             .OfType<EnvModel>()];

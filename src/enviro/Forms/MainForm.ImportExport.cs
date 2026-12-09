@@ -14,6 +14,14 @@ internal partial class MainForm
     /// </summary>
     private void ExportVariables()
     {
+        var entries = _variableFiles.Entries(_variableFiles.Snapshot(_envService));
+
+        if (entries.Count == 0)
+        {
+            DialogHelper.ShowInfo("There are no variables to export.", "Export variables");
+            return;
+        }
+
         using var dialog = new CommonSaveFileDialog
         {
             // No default extension: the extension is forced below to match the selected filter,
@@ -46,14 +54,6 @@ internal partial class MainForm
                 $"\"{Path.GetFileName(path)}\" already exists in this folder.\nOverwrite it?", "Export variables")
                 != DialogResult.OK)
             return;
-
-        var entries = files.Entries(files.Snapshot(_envService));
-
-        if (entries.Count == 0)
-        {
-            DialogHelper.ShowInfo("There are no variables to export.", "Export variables");
-            return;
-        }
 
         using var review = new VariableFileForm("Export variables", VariableFileDirection.Export, entries);
 

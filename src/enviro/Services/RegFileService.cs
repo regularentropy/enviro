@@ -202,6 +202,9 @@ internal sealed class RegFileService(IAppLog log, IVariableFileService variableF
                 continue;
             }
 
+            if (scope is null)
+                continue;
+
             var match = ValueLine.Match(line);
             if (!match.Success)
             {
@@ -213,12 +216,7 @@ internal sealed class RegFileService(IAppLog log, IVariableFileService variableF
 
             var name = Unescape(match.Groups[1].Value);
             var body = match.Groups[2].Value.TrimEnd();
-            var target = scope switch
-            {
-                EnvironmentalVariableType.User => user,
-                EnvironmentalVariableType.Machine => machine,
-                _ => null,
-            };
+            var target = scope == EnvironmentalVariableType.User ? user : machine;
 
             // Deletion directives ("name"=-) are skipped on purpose: importing never deletes,
             // so a .reg export round-trips only the values it carries.
@@ -230,9 +228,7 @@ internal sealed class RegFileService(IAppLog log, IVariableFileService variableF
 
             if (body.Length >= 2 && body[0] == '"' && body[^1] == '"')
             {
-                if (target is not null)
-                    target[name] = Unescape(body[1..^1]);
-
+                target[name] = Unescape(body[1..^1]);
                 continue;
             }
 
@@ -240,10 +236,7 @@ internal sealed class RegFileService(IAppLog log, IVariableFileService variableF
             {
                 var value = DecodeHex2(body["hex(2):".Length..], isRegedit4);
                 if (value is not null)
-                {
-                    if (target is not null)
-                        target[name] = value;
-                }
+                    target[name] = value;
                 else
                     log.Error($"Could not read variables from {path}: skipped a malformed hex(2) value for '{name}'.");
 

@@ -56,9 +56,9 @@ public class VariableFileServiceTests : IDisposable
         var env = NewEnvService(out _);
         var keep = "ENVIRO_TEST_KEEP_" + Guid.NewGuid().ToString("N");
         var gone = "ENVIRO_TEST_GONE_" + Guid.NewGuid().ToString("N");
-        env.User.Upsert(keep, "1", overwrite: true);
-        env.User.Upsert(gone, "2", overwrite: true);
+        ((EnvScope)env.User).Replace([Row(keep, "1"), Row(gone, "2")]);
         env.User.Delete(env.User.GetByName(gone)!);
+        Assert.Equal(EnvironmentalVariableState.Deleted, env.User.GetByName(gone)!.State);
 
         var document = _service.Snapshot(env);
 
@@ -92,13 +92,14 @@ public class VariableFileServiceTests : IDisposable
     [Fact]
     public void Read_reports_an_empty_file()
     {
-        var path = TempFile("empty.json");
-        File.WriteAllText(path, "");
+        var path = TempFile("null-doc.json");
+        File.WriteAllText(path, "null");
 
         var (file, error) = _service.Read(path);
 
         Assert.Null(file);
-        Assert.Contains("empty", error);
+        Assert.Contains("The file is empty.", error);
+        Assert.Single(_log.Entries);
     }
 
     [Fact]
@@ -211,6 +212,7 @@ public class VariableFileServiceTests : IDisposable
     public void Compare_marks_machine_entries_normally_when_elevated()
     {
         var env = NewEnvService(out _);
+        ((EnvScope)env.Machine).Replace([]);
         var file = new VariableFile
         {
             Version = VariableFile.CurrentVersion,

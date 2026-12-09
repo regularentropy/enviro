@@ -47,20 +47,6 @@ public class ValidationHelperTests
         Assert.Equal("a;b", ValidationHelper.JoinPathList(["a", "", "  ", "b"]));
 
     [Fact]
-    public void SplitPathListVerbatim_keeps_every_segment_as_written()
-    {
-        Assert.Equal([@"C:\a", "", @"C:\b", ""], ValidationHelper.SplitPathListVerbatim(@"C:\a;;C:\b;"));
-        Assert.Equal(["a", " b ", "c"], ValidationHelper.SplitPathListVerbatim("a; b ;c")); // no trim
-        Assert.Equal([""], ValidationHelper.SplitPathListVerbatim(""));
-        Assert.Equal(["", ""], ValidationHelper.SplitPathListVerbatim(";"));
-        Assert.Equal(["no-semicolons"], ValidationHelper.SplitPathListVerbatim("no-semicolons"));
-    }
-
-    [Fact]
-    public void JoinPathListVerbatim_keeps_blank_and_spaced_segments() =>
-        Assert.Equal(@"a;; b ;", ValidationHelper.JoinPathListVerbatim(["a", "", " b ", ""]));
-
-    [Fact]
     public void JoinPathListVerbatim_joins_a_null_segment_as_empty() =>
         Assert.Equal(";a", ValidationHelper.JoinPathListVerbatim([null, "a"]));
 

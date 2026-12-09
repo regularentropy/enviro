@@ -61,10 +61,15 @@ public class EnvServiceTests
     public void HasChanges_reflects_pending_rows_in_either_scope()
     {
         var service = NewService(out _);
-        var name = UniqueName();
         Assert.False(service.HasChanges());
 
-        service.User.Upsert(name, "1", overwrite: true);
+        service.User.Upsert(UniqueName(), "1", overwrite: true);
+        Assert.True(service.HasChanges());
+
+        service.Undo();
+        Assert.False(service.HasChanges());
+
+        service.Machine.Upsert(UniqueName(), "2", overwrite: true);
         Assert.True(service.HasChanges());
 
         service.Undo();
@@ -99,34 +104,39 @@ public class EnvServiceTests
     {
         var service = NewService(out _);
         var name = UniqueName();
-        service.User.Upsert(name, "before", overwrite: true);
-        service.Undo(); // drop the add, so the row is gone; redo it to get a persisted-looking baseline
-        service.Redo();
+        ((EnvScope)service.User).Replace([Workspace.Row(name, "before")]);
 
         var row = service.User.GetByName(name)!;
         service.User.Update(row, "after");
         Assert.Equal("after", row.Path);
+        Assert.Equal(EnvironmentalVariableState.Modified, row.State);
 
         service.Undo();
         Assert.Equal("before", row.Path);
+        Assert.Equal(EnvironmentalVariableState.Unchanged, row.State);
 
         service.Redo();
         Assert.Equal("after", row.Path);
+        Assert.Equal(EnvironmentalVariableState.Modified, row.State);
     }
 
     [Fact]
     public void Undo_of_a_delete_brings_the_row_back_at_its_position()
     {
         var service = NewService(out _);
-        var name = UniqueName();
-        service.User.Upsert(name, "1", overwrite: true);
-        var row = service.User.GetByName(name)!;
+        ((EnvScope)service.User).Replace([Workspace.Row("A", "1")]);
+        service.User.Upsert("MID", "2", overwrite: true);
+        service.User.Upsert("TAIL", "3", overwrite: true);
+        var row = service.User.GetByName("MID")!;
+        var indexBefore = service.User.Rows.IndexOf(row);
+        Assert.Equal(1, indexBefore);
 
         service.User.Delete(row); // an Added row leaves the list
-        Assert.Null(service.User.GetByName(name));
+        Assert.Null(service.User.GetByName("MID"));
 
         service.Undo();
-        Assert.Same(row, service.User.GetByName(name));
+        Assert.Same(row, service.User.GetByName("MID"));
+        Assert.Equal(indexBefore, service.User.Rows.IndexOf(row));
         Assert.Equal(EnvironmentalVariableState.Added, row.State);
     }
 

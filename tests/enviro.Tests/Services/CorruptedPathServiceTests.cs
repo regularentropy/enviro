@@ -132,21 +132,30 @@ public class CorruptedPathServiceTests
     }
 
     [Fact]
-    public async Task A_verdict_is_dropped_when_the_row_was_edited_while_the_scan_ran()
+    public void A_verdict_is_dropped_when_the_row_was_edited_while_the_scan_ran()
     {
-        using var ui = UiContext.Install();
-        var env = new EnvService(new UndoHistory());
-        var missing = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
-        env.User.Upsert("ENVIRO_TEST_BAD", missing, overwrite: true);
-        var row = env.User.GetByName("ENVIRO_TEST_BAD")!;
-        var svc = NewService(env);
+        var scope = new EnvScope(EnvironmentalVariableType.User, new UndoHistory());
+        var edited = Workspace.Row("EDITED", @"C:\missing-1");
+        var unchanged = Workspace.Row("UNCHANGED", @"C:\missing-2");
+        scope.Replace([edited, unchanged]);
+        scope.Upsert("REMOVED", @"C:\missing-3", overwrite: true);
+        var removed = scope.GetByName("REMOVED")!;
 
-        svc.RequestScan(env.User);
-        env.User.Update(row, Path.GetTempPath()); // edit lands before the 150 ms debounce elapses
+        List<(EnvModel Row, string Value, bool Corrupted)> verdicts =
+        [
+            (edited, edited.Path, true),
+            (unchanged, unchanged.Path, true),
+            (removed, removed.Path, true),
+        ];
 
-        await Task.Delay(600, TestContext.Current.CancellationToken);
+        scope.Update(edited, Path.GetTempPath());
+        scope.Delete(removed);
 
-        Assert.False(row.IsCorrupted); // the post-debounce snapshot sees the new (valid) value
+        CorruptedPathService.Apply(scope, verdicts, CancellationToken.None);
+
+        Assert.False(edited.IsCorrupted);
+        Assert.True(unchanged.IsCorrupted);
+        Assert.False(removed.IsCorrupted);
     }
 
     /// <summary>

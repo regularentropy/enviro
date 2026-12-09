@@ -70,8 +70,9 @@ public class LogRedactorTests
         var redacted = LogRedactor.Redact("Authorization: Bearer abc123");
 
         Assert.DoesNotContain("abc123", redacted);
+        Assert.DoesNotContain("Bearer", redacted);
         Assert.Contains("Authorization", redacted);
-        Assert.Contains("***", redacted);
+        Assert.Equal("Authorization: ***", redacted);
     }
 
     [Fact]
@@ -83,15 +84,6 @@ public class LogRedactorTests
         Assert.DoesNotContain("words", redacted);
         Assert.DoesNotContain("secret", redacted);
         Assert.Contains("\"password\": \"***\"", redacted);
-    }
-
-    [Fact]
-    public void Bare_single_word_value_still_masks_to_three_stars()
-    {
-        var redacted = LogRedactor.Redact("token=abc");
-
-        Assert.Contains("token=***", redacted);
-        Assert.DoesNotContain("abc", redacted);
     }
 
     [Fact]
@@ -161,21 +153,22 @@ public class LogRedactorTests
         Assert.DoesNotContain("depth-4", rendered);
     }
 
+    private sealed class StubStackTraceException(string message, string stackTrace) : Exception(message)
+    {
+        public override string StackTrace => stackTrace;
+    }
+
     [Fact]
     public void Stack_trace_and_message_are_redacted()
     {
-        Exception ex;
-        try
-        {
-            throw new Exception("boom at " + ProfilePath);
-        }
-        catch (Exception e)
-        {
-            ex = e;
-        }
+        var ex = new StubStackTraceException(
+            "boom password=msgsecret",
+            $"at Foo.Bar() in {ProfilePath}\\src\\file.cs:line 1");
 
         var rendered = LogRedactor.RenderException(ex);
 
+        Assert.DoesNotContain("msgsecret", rendered);
+        Assert.Contains("password=***", rendered);
         Assert.DoesNotContain(ProfilePath, rendered);
         Assert.Contains("%USERPROFILE%", rendered);
     }

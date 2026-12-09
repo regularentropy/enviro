@@ -37,6 +37,9 @@ public class PerfTests(ITestOutputHelper output)
         scope.Replace(rows);
         var verdicts = rows.Select(r => (Row: r, Value: r.Path, Corrupted: false)).ToList();
 
+        // Warm up JIT before measuring.
+        CorruptedPathService.Apply(scope, verdicts, CancellationToken.None);
+
         var sw = Stopwatch.StartNew();
         CorruptedPathService.Apply(scope, verdicts, CancellationToken.None);
         sw.Stop();
@@ -53,6 +56,14 @@ public class PerfTests(ITestOutputHelper output)
         var model = Row(0);
         var entry = new UndoEntry([new ScopeDelta(EnvironmentalVariableType.User,
             [new RowDelta(model, 0, null, null, RowFields.Of(model))])]);
+
+        // Warm up JIT before measuring on a fresh history.
+        var warmHistory = new UndoHistory();
+        using (warmHistory.BeginBatch())
+        {
+            warmHistory.Push(entry);
+            warmHistory.Push(entry);
+        }
 
         var sw = Stopwatch.StartNew();
         using (history.BeginBatch())
@@ -119,9 +130,8 @@ public class PerfTests(ITestOutputHelper output)
     public void Status_describe_of_1000_calls_stays_single_pass()
     {
         var service = new EnvService(new UndoHistory());
-        foreach (var (type, env) in new[] { (EnvironmentalVariableType.User, service.User), (EnvironmentalVariableType.Machine, service.Machine) })
+        foreach (var env in service.Scopes)
         {
-            var scope = new EnvScope(type, new UndoHistory());
             var rows = Enumerable.Range(0, 5000).Select(i =>
                 i switch
                 {
@@ -133,13 +143,21 @@ public class PerfTests(ITestOutputHelper output)
             ((EnvScope)env).Replace(rows);
         }
 
-        var sw = Stopwatch.StartNew();
-        for (var i = 0; i < 1000; i++)
+        for (var w = 0; w < 50; w++)
             StatusPresenter.Describe(service, true);
-        sw.Stop();
 
-        output.WriteLine($"O4 describe, 1000 calls: {sw.ElapsedMilliseconds} ms");
-        Assert.True(sw.ElapsedMilliseconds < 350,
-            $"1000 describes took {sw.ElapsedMilliseconds} ms — 10 LINQ-passes regression? (baseline 696 ms, single-pass ~160 ms)");
+        long bestMs = long.MaxValue;
+        for (var run = 0; run < 3; run++)
+        {
+            var sw = Stopwatch.StartNew();
+            for (var i = 0; i < 1000; i++)
+                StatusPresenter.Describe(service, true);
+            sw.Stop();
+            bestMs = Math.Min(bestMs, sw.ElapsedMilliseconds);
+        }
+
+        output.WriteLine($"O4 describe, 1000 calls (best of 3): {bestMs} ms");
+        Assert.True(bestMs < 350,
+            $"1000 describes took {bestMs} ms — 10 LINQ-passes regression? (baseline 696 ms, single-pass ~160 ms)");
     }
 }

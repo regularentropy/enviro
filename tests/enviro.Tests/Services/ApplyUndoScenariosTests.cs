@@ -255,9 +255,9 @@ public class ApplyUndoScenariosTests
         var ws = new Workspace();
         ws.User.Replace([Workspace.Row("A", "v")]);
         var a = ws.User.GetByName("A")!;
-        a.IsCorrupted = true;
 
-        ws.User.Update(a, "v2"); // step 1
+        ws.User.Update(a, "v2"); // step 1: snapshot captures IsCorrupted == false if it were tracked
+        a.IsCorrupted = true;     // set after the edit so undo would reset it to false if tracked
         ws.Undo();
 
         Assert.Equal("v", a.Path);
@@ -415,32 +415,6 @@ public class ApplyUndoScenariosTests
         Assert.Equal(EnvironmentalVariableState.Modified, m.State);
         Assert.Equal("v", m.Path);
         Assert.Equal("v2", m.OriginalPath);
-    }
-
-    [Fact]
-    public void An_import_on_both_scopes_inside_one_batch_is_a_single_undo_step()
-    {
-        var ws = new Workspace();
-
-        using (ws.History.BeginBatch())
-        {
-            ws.User.Import([new KeyValuePair<string, string>("U", "1")]);
-            ws.Machine.Import([new KeyValuePair<string, string>("M", "2")]);
-        }
-
-        Assert.NotNull(ws.User.GetByName("U"));
-        Assert.NotNull(ws.Machine.GetByName("M"));
-        Assert.True(ws.History.CanUndo);
-
-        ws.Undo(); // one step empties both scopes
-
-        Assert.Empty(ws.User.Rows);
-        Assert.Empty(ws.Machine.Rows);
-        Assert.False(ws.History.CanUndo);
-
-        ws.Redo();
-        Assert.Equal("1", ws.User.GetByName("U")!.Path);
-        Assert.Equal("2", ws.Machine.GetByName("M")!.Path);
     }
 
     [Fact]

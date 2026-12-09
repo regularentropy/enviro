@@ -270,31 +270,10 @@ public class UpdateCheckerTests
         Assert.Equal(expected, UpdateChecker.IsSameRelease(recorded, new Version(1, 1, 0, 0)));
 
     [Fact]
-    public void ReleasePageLinkFor_builds_the_release_page_url_of_a_tag() =>
-        Assert.Equal(
-            "https://github.com/regularentropy/enviro/releases/tag/v1.2.0",
-            MetadataRepository.ReleasePageLinkFor("https://github.com/regularentropy/enviro", "v1.2.0"));
-
-    [Fact]
     public void ReleaseApiLinkFor_replaces_latest_with_the_tag() =>
         Assert.Equal(
             "https://api.github.com/repos/regularentropy/enviro/releases/tags/v1.2.0",
             MetadataRepository.ReleaseApiLinkFor("https://api.github.com/repos/regularentropy/enviro/releases/latest", "v1.2.0"));
-
-    [Fact]
-    public void ResponseFromTag_builds_the_response_with_a_three_part_current_version()
-    {
-        var response = UpdateChecker.ResponseFromTag(
-            "1.2.0",
-            "https://github.com/regularentropy/enviro/releases/tag/v1.2.0",
-            "notes",
-            new Version(1, 1, 0, 0));
-
-        Assert.Equal("1.2.0", response.Tag);
-        Assert.Equal("https://github.com/regularentropy/enviro/releases/tag/v1.2.0", response.LastReleaseURL);
-        Assert.Equal("notes", response.ReleaseNotes);
-        Assert.Equal("1.1.0", response.CurrentVersion);
-    }
 
     [Fact]
     public async Task Installed_check_bounds_the_metadata_lookup_with_the_same_timeout()

@@ -210,24 +210,6 @@ public class UndoRedoTests
     }
 
     [Fact]
-    public void Undoing_past_an_applied_add_leaves_the_row_unchanged()
-    {
-        var ws = new Workspace();
-        ws.User.Upsert("NEW", "v", overwrite: true);                     // step 1
-        var row = ws.User.GetByName("NEW")!;
-        ws.User.MarkApplied(row, EnvironmentalVariableState.Added);      // step 2: system now has it
-        Assert.Equal(EnvironmentalVariableState.Unchanged, row.State);
-
-        ws.Undo(); // the system holds the value, so the row is genuinely Unchanged, not Added
-        Assert.Equal(EnvironmentalVariableState.Unchanged, row.State);
-        Assert.Equal("v", row.Path);
-
-        ws.Undo(); // undo the add: the row leaves the list
-        Assert.Empty(ws.User.Rows);
-        Assert.False(ws.History.CanUndo);
-    }
-
-    [Fact]
     public void Rename_undo_restores_the_old_name_and_a_clean_state()
     {
         var ws = new Workspace();

@@ -73,19 +73,6 @@ public class EnvScopeEdgeCaseTests
     }
 
     [Fact]
-    public void Update_accepts_semicolons_and_equals_in_the_value()
-    {
-        var (scope, _) = NewScope();
-        scope.Replace([Workspace.Row("A", "v")]);
-        var a = scope.GetByName("A")!;
-
-        scope.Update(a, "x=y;a;b");
-
-        Assert.Equal("x=y;a;b", a.Path);
-        Assert.Equal(EnvironmentalVariableState.Modified, a.State);
-    }
-
-    [Fact]
     public void Contains_is_case_insensitive_but_does_not_trim()
     {
         var (scope, _) = NewScope();

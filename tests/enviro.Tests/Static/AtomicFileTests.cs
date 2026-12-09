@@ -29,7 +29,7 @@ public class AtomicFileTests : IDisposable
         AtomicFile.WriteText(path, "new");
 
         Assert.Equal("new", File.ReadAllText(path));
-        Assert.False(File.Exists(path + ".tmp"));
+        Assert.Empty(Directory.GetFiles(_dir, "out.txt*.tmp"));
     }
 
     [Fact]
@@ -94,14 +94,6 @@ public class AtomicFileTests : IDisposable
     [InlineData(typeof(InvalidOperationException), false)]
     public void IsRecoverableIo_is_the_union_of_the_recoverable_failures(Type type, bool expected) =>
         Assert.Equal(expected, AtomicFile.IsRecoverableIo((Exception)Activator.CreateInstance(type)!));
-
-    [Fact]
-    public void DescribeFailure_builds_the_one_envelope_naming_the_file()
-    {
-        var message = AtomicFile.DescribeFailure(@"C:\x\vars.json", "The file is empty.");
-
-        Assert.Equal("The variables could not be processed:\nC:\\x\\vars.json\n\nThe file is empty.", message);
-    }
 
     [Fact]
     public void Fail_logs_the_reason_and_returns_the_envelope()

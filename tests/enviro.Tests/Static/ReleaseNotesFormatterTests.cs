@@ -37,12 +37,18 @@ public class ReleaseNotesFormatterTests
         var rtf = Rtf("# Release 1.2");
 
         Assert.Contains(@"\b\fs28", rtf); // level 1 scales 10pt by 1.4 -> 14pt -> 28 half-points
-        Assert.Contains("Release 1\\.2".Replace("\\.", "."), rtf);
+        Assert.Contains("Release 1.2", rtf);
     }
 
     [Fact]
-    public void Heading_keeps_a_hash_inside_the_title() =>
-        Assert.Contains("C# rocks", Rtf("## C# rocks"));
+    public void Heading_keeps_a_hash_inside_the_title()
+    {
+        var rtf = Rtf("## C# rocks");
+
+        Assert.Contains(@"\b\fs28", rtf);
+        Assert.Contains("C# rocks", rtf);
+        Assert.DoesNotContain("##", rtf);
+    }
 
     [Fact]
     public void Bullet_becomes_a_real_bullet_paragraph()
@@ -69,7 +75,10 @@ public class ReleaseNotesFormatterTests
     public void Bold_and_code_are_rendered_inline()
     {
         Assert.Contains(@"\b bold\b0 ", Rtf("**bold**"));
-        Assert.Contains("`code`".Replace("`", ""), Rtf("`code`"));
+
+        var codeRtf = Rtf("`code`");
+        Assert.Contains("code", codeRtf);
+        Assert.DoesNotContain("`", codeRtf);
     }
 
     [Fact]
@@ -121,6 +130,13 @@ public class ReleaseNotesFormatterTests
     }
 
     [Fact]
-    public void Image_keeps_only_its_alt_text() =>
-        Assert.Contains("logo", Rtf("![logo](https://example.com/x.png)"));
+    public void Image_keeps_only_its_alt_text()
+    {
+        var rtf = Rtf("![logo](https://example.com/x.png)");
+
+        Assert.Contains("logo", rtf);
+        Assert.DoesNotContain("![", rtf);
+        Assert.DoesNotContain("https://example.com/x.png", rtf);
+        Assert.DoesNotContain("HYPERLINK", rtf);
+    }
 }

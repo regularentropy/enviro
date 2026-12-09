@@ -207,6 +207,8 @@ public class EnvScopeTests
     {
         var scope = ScopeWith(Row("A", "v"));
         var a = scope.GetByName("A")!;
+        scope.ApplyEdit(a, "RENAMED", "v");
+        Assert.Equal("RENAMED", a.Name);
         scope.Delete(a);
 
         scope.Restore(a);

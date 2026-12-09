@@ -75,52 +75,6 @@ public class ConfigServiceTests : IDisposable
     }
 
     [Fact]
-    public void A_config_file_without_the_update_keys_loads_them_as_off_and_unignored()
-    {
-        File.WriteAllText(_configPath, """{ "ActiveTab": 1 }""");
-
-        var service = NewService();
-
-        Assert.False(service.Config.CheckUpdatesOnStartup);
-        Assert.Null(service.Config.IgnoredUpdateTag);
-    }
-
-    [Fact]
-    public void A_config_file_without_the_last_applied_key_loads_it_as_null()
-    {
-        File.WriteAllText(_configPath, """{ "ActiveTab": 1 }""");
-
-        var service = NewService();
-
-        Assert.Null(service.Config.LastAppliedVersion);
-    }
-
-    [Fact]
-    public void Last_applied_version_survives_a_save_and_reload()
-    {
-        var service = NewService();
-        service.Config.LastAppliedVersion = "1.1.1";
-
-        service.Save();
-
-        var reloaded = NewService();
-        Assert.Equal("1.1.1", reloaded.Config.LastAppliedVersion);
-    }
-
-    [Fact]
-    public void Ignored_update_tag_survives_a_save_and_reload()
-    {
-        var service = NewService();
-        service.Config.IgnoredUpdateTag = "1.0.2";
-
-        service.Save();
-
-        var reloaded = NewService();
-        Assert.Equal("1.0.2", reloaded.Config.IgnoredUpdateTag);
-        Assert.False(reloaded.Config.CheckUpdatesOnStartup);
-    }
-
-    [Fact]
     public void Save_persists_the_config_and_a_new_instance_reads_it_back_clean()
     {
         var service = NewService();

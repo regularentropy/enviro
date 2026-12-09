@@ -81,7 +81,11 @@ public class UndoHistoryTests
         var fields = RowFields.Of(Row("a"));
 
         history.Push(Entry("a", fields, fields));
+        history.Push(Entry("b", fields, fields));
         history.Undo();
+        Assert.True(history.CanUndo);
+        Assert.True(history.CanRedo);
+
         history.Clear();
 
         Assert.False(history.CanUndo);

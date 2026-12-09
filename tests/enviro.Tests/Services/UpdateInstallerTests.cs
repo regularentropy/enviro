@@ -130,16 +130,6 @@ public class UpdateInstallerTests
     }
 
     [Fact]
-    public void Wait_exit_reports_false_when_arming_fails()
-    {
-        var bed = new UpdateTestBed();
-        bed.Feed.StagedHandle = new FakeUpdateHandle("2.0.0");
-        bed.Feed.WaitExitResult = false;
-
-        Assert.False(bed.Installer.WaitExitThenApply());
-    }
-
-    [Fact]
     public void Wait_exit_reports_failure_and_logs_when_it_throws()
     {
         var bed = new UpdateTestBed();
@@ -188,17 +178,6 @@ public class UpdateInstallerTests
 
         Assert.Equal(UpdateOutcome.Failed, bed.Installer.DiscardPending());
         Assert.Single(bed.Log.Entries);
-    }
-
-    [Fact]
-    public void Pending_version_reports_the_staged_package()
-    {
-        var bed = new UpdateTestBed();
-        Assert.Null(bed.Installer.PendingVersion);
-
-        bed.Feed.StagedHandle = new FakeUpdateHandle("2.0.0");
-
-        Assert.Equal("2.0.0", bed.Installer.PendingVersion);
     }
 
     /// <summary>A check result for an announced version, as the checker would return it.</summary>

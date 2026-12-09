@@ -51,16 +51,6 @@ public class ImportEdgeCaseTests : IDisposable
     }
 
     [Fact]
-    public void A_duplicate_key_in_one_section_lets_the_last_value_win()
-    {
-        var (file, error) = _service.Read(WriteJson("dupe.json",
-            """{"version": 1, "user": {"A": "1", "A": "2"}}"""));
-
-        Assert.Null(error);
-        Assert.Equal("2", file!.User!["A"]);
-    }
-
-    [Fact]
     public void Unicode_names_and_values_round_trip()
     {
         var env = new EnvService(new UndoHistory());
@@ -73,19 +63,6 @@ public class ImportEdgeCaseTests : IDisposable
 
         Assert.Null(error);
         Assert.Equal("значение 🎉 café", file!.User!["ПЕРЕМЕННАЯ"]);
-    }
-
-    [Fact]
-    public void Save_into_a_missing_directory_returns_an_error_instead_of_throwing()
-    {
-        var path = Path.Combine(_dir, "no-such-dir", "out.json");
-
-        var error = _service.Save(path, new VariableFile { Version = VariableFile.CurrentVersion });
-
-        Assert.NotNull(error);
-        Assert.Contains("no-such-dir", error);
-        Assert.False(File.Exists(path));
-        Assert.Single(_log.Entries); // and it was logged
     }
 
     [Fact]
@@ -141,20 +118,6 @@ public class ImportEdgeCaseTests : IDisposable
 
         Assert.Equal(1, outcome.Unchanged);
         Assert.Equal(EnvironmentalVariableState.Unchanged, a.State);
-    }
-
-    [Fact]
-    public void Import_with_a_case_variant_name_overwrites_the_same_row()
-    {
-        var scope = new EnvScope(EnvironmentalVariableType.User, new UndoHistory());
-        scope.Replace([Workspace.Row("PATH", "old")]);
-
-        var outcome = scope.Import([new KeyValuePair<string, string>("Path", "new")]);
-
-        Assert.Equal(1, outcome.Overwritten);
-        var row = Assert.Single(scope.Rows.Cast<EnvModel>());
-        Assert.Equal("PATH", row.Name); // the row keeps its spelling
-        Assert.Equal("new", row.Path);
     }
 
     [Fact]

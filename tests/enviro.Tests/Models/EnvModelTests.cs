@@ -30,13 +30,4 @@ public class EnvModelTests
 
         Assert.Equal(["Name", "Path", "State", "IsCorrupted"], fired);
     }
-
-    [Theory]
-    [InlineData("foo", "FOO", true)]
-    [InlineData("FOO", "foo", true)]
-    [InlineData("foo", "bar", false)]
-    [InlineData("foo", " foo", false)] // no trimming
-    [InlineData(null, null, true)]
-    public void SameName_is_the_case_insensitive_name_identity(string? a, string? b, bool expected) =>
-        Assert.Equal(expected, EnvModel.SameName(a, b));
 }

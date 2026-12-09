@@ -73,20 +73,19 @@ public class ApplyCoordinatorTests
         return (env, history, adapter, new ApplyCoordinator(env, adapter, history, new FakeLog()));
     }
 
-    private static void Seed(EnvService env, string name, string value) =>
-        ((EnvScope)env.User).Replace([.. ((EnvScope)env.User).Rows.Cast<EnvModel>(), Workspace.Row(name, value)]);
-
     [Fact]
     public void PendingChanges_counts_every_non_unchanged_row_across_both_scopes()
     {
         var (env, _, _, coord) = Setup();
+        ((EnvScope)env.User).Replace([Workspace.Row("A", "v")]);
+        ((EnvScope)env.Machine).Replace([Workspace.Row("M", "v")]);
         Assert.Equal(0, coord.PendingChanges());
 
-        Seed(env, "A", "v");
         env.User.Update(env.User.GetByName("A")!, "v2"); // Modified
         env.User.Upsert("NEW", "1", overwrite: true);     // Added
+        env.Machine.Delete(env.Machine.GetByName("M")!);  // Deleted
 
-        Assert.Equal(2, coord.PendingChanges());
+        Assert.Equal(3, coord.PendingChanges());
     }
 
     [Fact]

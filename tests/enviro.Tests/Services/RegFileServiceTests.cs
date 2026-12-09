@@ -59,7 +59,10 @@ public class RegFileServiceTests : IDisposable
 
         Assert.Equal(0xFF, bytes[0]);
         Assert.Equal(0xFE, bytes[1]);
-        Assert.StartsWith("Windows Registry Editor Version 5.00", Encoding.Unicode.GetString(bytes));
+        var text = Encoding.Unicode.GetString(bytes, 2, bytes.Length - 2);
+        Assert.StartsWith("Windows Registry Editor Version 5.00\r\n", text, StringComparison.Ordinal);
+        Assert.Contains("\r\n", text);
+        Assert.DoesNotContain("\n", text.Replace("\r\n", ""));
     }
 
     [Fact]
@@ -247,14 +250,17 @@ public class RegFileServiceTests : IDisposable
             + "\r\n"
             + "[HKEY_CURRENT_USER\\Environment]\r\n"
             + "\"KEEP\"=\"1\"\r\n"
-            + "\"GONE\"=hex(2):zz,00\r\n");
+            + "\"NUM\"=dword:00000001\r\n"
+            + "\"BIN\"=hex:01,02\r\n");
 
         var (file, error) = _service.Read(path);
 
         Assert.Null(error);
         Assert.Equal("1", file!.User!["KEEP"]);
-        Assert.False(file.User.ContainsKey("GONE"));
-        Assert.Single(_log.Entries);
+        Assert.False(file.User.ContainsKey("NUM"));
+        Assert.False(file.User.ContainsKey("BIN"));
+        Assert.Equal(2, _log.Entries.Count);
+        Assert.All(_log.Entries, entry => Assert.Contains("unsupported value type", entry));
     }
 
     [Theory]

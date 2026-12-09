@@ -150,35 +150,18 @@ public class DriftActionTests
         var env = new EnvService(new UndoHistory());
         var row = Workspace.Row("A", "baseline");
         ((EnvScope)env.User).Replace([row]);
+        env.User.ApplyEdit(row, "RENAMED", "edited");
+        Assert.Equal("RENAMED", row.Name);
+        Assert.Equal("A", row.OriginalName);
         FlagDrift(row, "setx wrote this");
-        var (svc, writes) = WriterService(env);
-
-        var reverted = svc.Revert(env.User.GetByName("A")!);
-
-        Assert.True(reverted);
-        var write = Assert.Single(writes);
-        Assert.Equal("A", write.Name);
-        Assert.Equal("baseline", write.Value);
-        Assert.Equal(EnvironmentalVariableType.User, write.Type);
-        Assert.False(row.IsDrifted);
-        Assert.Null(row.LiveValue);
-    }
-
-    [Fact]
-    public void Revert_of_an_Added_row_deletes_the_external_variable()
-    {
-        var env = new EnvService(new UndoHistory());
-        var row = new EnvModel { Name = "NEW", OriginalName = "NEW", Path = "v", State = EnvironmentalVariableState.Added };
-        ((EnvScope)env.User).Replace([row]);
-        FlagDrift(row, "installer value");
         var (svc, writes) = WriterService(env);
 
         var reverted = svc.Revert(row);
 
         Assert.True(reverted);
         var write = Assert.Single(writes);
-        Assert.Equal("NEW", write.Name);
-        Assert.Null(write.Value);
+        Assert.Equal("A", write.Name);
+        Assert.Equal("baseline", write.Value);
         Assert.Equal(EnvironmentalVariableType.User, write.Type);
         Assert.False(row.IsDrifted);
         Assert.Null(row.LiveValue);
@@ -209,6 +192,7 @@ public class DriftActionTests
         var write = Assert.Single(writes);
         Assert.Equal("NEW", write.Name);
         Assert.Null(write.Value); // the external creation is deleted from the registry
+        Assert.Equal(EnvironmentalVariableType.User, write.Type);
         Assert.Null(env.User.GetByName("NEW")); // and the row left: no pending Added to resurrect it
         Assert.False(env.HasChanges());
         Assert.False(row.IsDrifted);

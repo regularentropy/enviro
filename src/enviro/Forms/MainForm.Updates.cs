@@ -56,7 +56,12 @@ internal partial class MainForm
             // up — this one stays out, so two checks cannot race each other into two windows.
             ownsCheck = TryBeginUpdateCheck();
             if (!ownsCheck)
+            {
+                // A startup check (or an open update window) owns the mark; say so instead of
+                // a silently dead click. The menu stays enabled: the owner does not manage it.
+                ShowTransientStatus("An update check is already running.");
                 return;
+            }
 
             // The strip says what it is doing, because a disabled entry alone reads as a dead menu item.
             ShowTransientStatus("Checking for updates…");

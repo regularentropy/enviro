@@ -77,4 +77,42 @@ public class ProgramTests : IDisposable
         var bare = TempDir("bare-storage");
         Assert.True(Program.IsPortableLayout(bare, updateExePath: null));
     }
+
+    [Fact]
+    public void Pack_dir_update_exe_without_a_locator_install_means_portable()
+    {
+        // vpk pack/publish dir: Update.exe beside the exe but no manifest, so the locator
+        // reports no installed version and Velopack would throw NotInstalledException.
+        var baseDir = TempDir("pack");
+        File.WriteAllText(Path.Combine(baseDir, "Update.exe"), "updater");
+
+        Assert.False(Program.IsInstalledLayout(baseDir, updateExePath: null, locatorRecognizesInstall: false));
+    }
+
+    [Fact]
+    public void Locator_recognized_install_with_update_exe_stays_installed()
+    {
+        var baseDir = TempDir("real");
+        File.WriteAllText(Path.Combine(baseDir, "Update.exe"), "updater");
+
+        Assert.True(Program.IsInstalledLayout(baseDir, updateExePath: null, locatorRecognizesInstall: true));
+    }
+
+    [Fact]
+    public void Portable_marker_wins_even_when_the_locator_recognizes_an_install()
+    {
+        var baseDir = TempDir("marker");
+        File.WriteAllText(Path.Combine(baseDir, "Update.exe"), "updater");
+        File.WriteAllText(Path.Combine(baseDir, ".portable"), string.Empty);
+
+        Assert.False(Program.IsInstalledLayout(baseDir, updateExePath: null, locatorRecognizesInstall: true));
+    }
+
+    [Fact]
+    public void Locator_verdict_alone_without_update_exe_means_portable()
+    {
+        var baseDir = TempDir("bare-locator");
+
+        Assert.False(Program.IsInstalledLayout(baseDir, updateExePath: null, locatorRecognizesInstall: true));
+    }
 }

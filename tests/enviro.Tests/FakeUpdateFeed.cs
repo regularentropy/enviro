@@ -110,9 +110,13 @@ internal sealed class FakeReleaseMetadata : IReleaseMetadata
     /// <summary>The versions the checker looked up, in order.</summary>
     public List<string> Queried { get; } = [];
 
+    /// <summary>The token the last lookup received; a test can see which budget it runs under.</summary>
+    public CancellationToken LastToken { get; private set; }
+
     /// <inheritdoc />
     public Task<(string Tag, string Url, string Notes)> ForVersionAsync(string version, CancellationToken cancellationToken)
     {
+        LastToken = cancellationToken;
         Queried.Add(version);
         return Task.FromResult((
             UpdateChecker.NormalizeTag(version),

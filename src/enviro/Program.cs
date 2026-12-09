@@ -140,7 +140,11 @@ namespace enviro
         {
             try
             {
-                return new InstallMode(IsInstalledLayout(AppContext.BaseDirectory, VelopackLocator.Current.UpdateExePath));
+                var locator = VelopackLocator.Current;
+                return new InstallMode(IsInstalledLayout(
+                    AppContext.BaseDirectory,
+                    locator.UpdateExePath,
+                    locator.CurrentlyInstalledVersion is not null));
             }
             catch (Exception ex)
             {
@@ -166,6 +170,18 @@ namespace enviro
         }
 
         /// <summary>
+        /// The file-system rule plus the locator's own verdict: Velopack only recognizes an
+        /// install when its manifest exists (<c>CurrentlyInstalledVersion</c> non-null). A
+        /// pack/publish directory drops Update.exe beside the exe without a manifest — files
+        /// alone would claim installed there and every check would fail NotInstalledException.
+        /// </summary>
+        /// <param name="baseDirectory">The app's base directory.</param>
+        /// <param name="updateExePath">The locator's updater path, or null.</param>
+        /// <param name="locatorRecognizesInstall">Whether the locator reports an installed version.</param>
+        internal static bool IsInstalledLayout(string baseDirectory, string? updateExePath, bool locatorRecognizesInstall) =>
+            locatorRecognizesInstall && IsInstalledLayout(baseDirectory, updateExePath);
+
+        /// <summary>
         /// True for the portable layout — the same rule as <see cref="IsInstalledLayout"/>:
         /// a `.portable` marker next to the exe, or no installed layout at all. Storage
         /// (settings and log) follows this flag, so it can never disagree with the update mode.
@@ -182,7 +198,8 @@ namespace enviro
         {
             try
             {
-                return IsPortableLayout(baseDirectory, VelopackLocator.Current.UpdateExePath);
+                var locator = VelopackLocator.Current;
+                return !IsInstalledLayout(baseDirectory, locator.UpdateExePath, locator.CurrentlyInstalledVersion is not null);
             }
             catch (Exception)
             {

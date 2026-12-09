@@ -71,41 +71,15 @@ internal partial class UpdateForm : Form
         // The install action exists only where an update can actually be staged: the Velopack
         // installed layout in a non-elevated process. Portable stays link-only, and an elevated
         // process is told the update applies on a normal launch instead.
-        Render(_installer.CanStage
-            ? UpdateViewState.Ready
-            : _installer.IsAvailable
-                ? UpdateViewState.InfoElevated
-                : UpdateViewState.InfoPortable);
-    }
+        var initialState = UpdateFormState.Initial(_installer);
 
-    /// <summary>
-    /// The window's single source of truth for what it shows.
-    /// </summary>
-    private enum UpdateViewState
-    {
-        /// <summary>Nothing can be staged here (portable): the user replaces the files by hand.</summary>
-        InfoPortable,
+        // A package staged before this window opened already names its version; the staged
+        // states display it, and the ignore action discards the download instead of tagging
+        // the release.
+        if (initialState == UpdateViewState.Staged)
+            _stagedVersion = _installer.PendingVersion;
 
-        /// <summary>Nothing can be staged here (elevated): the update applies on a normal launch.</summary>
-        InfoElevated,
-
-        /// <summary>An update is known and can be staged.</summary>
-        Ready,
-
-        /// <summary>The package is downloading.</summary>
-        Downloading,
-
-        /// <summary>The download did not complete; the download action is still available.</summary>
-        DownloadFailed,
-
-        /// <summary>The package is waiting for a restart.</summary>
-        Staged,
-
-        /// <summary>The restart could not be started; the package is still staged.</summary>
-        RestartFailed,
-
-        /// <summary>Removing the staged package failed; the package is still there.</summary>
-        DiscardFailed,
+        Render(initialState);
     }
 
     /// <summary>
@@ -182,6 +156,7 @@ internal partial class UpdateForm : Form
     protected override void OnFormClosed(FormClosedEventArgs e)
     {
         _downloadCancellation.Cancel();
+        _downloadCancellation.Dispose();
         base.OnFormClosed(e);
     }
 
@@ -311,4 +286,54 @@ internal partial class UpdateForm : Form
 
         ShellOpen.OpenUrl(url, _log, "Updater");
     }
+}
+
+/// <summary>
+/// The window's single source of truth for what it shows.
+/// </summary>
+internal enum UpdateViewState
+{
+    /// <summary>Nothing can be staged here (portable): the user replaces the files by hand.</summary>
+    InfoPortable,
+
+    /// <summary>Nothing can be staged here (elevated): the update applies on a normal launch.</summary>
+    InfoElevated,
+
+    /// <summary>An update is known and can be staged.</summary>
+    Ready,
+
+    /// <summary>The package is downloading.</summary>
+    Downloading,
+
+    /// <summary>The download did not complete; the download action is still available.</summary>
+    DownloadFailed,
+
+    /// <summary>The package is waiting for a restart.</summary>
+    Staged,
+
+    /// <summary>The restart could not be started; the package is still staged.</summary>
+    RestartFailed,
+
+    /// <summary>Removing the staged package failed; the package is still there.</summary>
+    DiscardFailed,
+}
+
+/// <summary>
+/// The state a freshly opened update window starts in. Pure so the decision is testable
+/// without a WinForms window: a package staged by an earlier session must open as Staged,
+/// not Ready — otherwise Ignore records the tag while the package still auto-applies.
+/// </summary>
+internal static class UpdateFormState
+{
+    /// <summary>Chooses the initial state from the installer's capabilities and pending package.</summary>
+    /// <param name="installer">The installer the window acts through.</param>
+    /// <returns>The state to render first.</returns>
+    public static UpdateViewState Initial(IUpdateInstaller installer) =>
+        installer.CanStage
+            ? installer.HasPendingUpdate
+                ? UpdateViewState.Staged
+                : UpdateViewState.Ready
+            : installer.IsAvailable
+                ? UpdateViewState.InfoElevated
+                : UpdateViewState.InfoPortable;
 }

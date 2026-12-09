@@ -7,11 +7,23 @@ using Xunit;
 namespace enviro.Tests;
 
 /// <summary>
+/// Perf guards measure wall-clock milliseconds, so they run exclusively: a parallel test
+/// collection sharing the CPU (or triggering GCs) inflates the measured run past the bound
+/// without any algorithmic regression.
+/// </summary>
+[CollectionDefinition(Name, DisableParallelization = true)]
+public sealed class PerfGuardCollection
+{
+    public const string Name = "Perf guards";
+}
+
+/// <summary>
 /// Headless perf guards for the q4opt.md hot paths (O2, O3). Timings are reported; the
 /// asserted bounds sit far below the measured quadratic baseline but far above the linear
 /// implementation, so a regression to per-item scans fails while CI noise never does.
 /// Baseline at 55ce858 (WSL): see docs/q4opt-baseline.md.
 /// </summary>
+[Collection(PerfGuardCollection.Name)]
 public class PerfTests(ITestOutputHelper output)
 {
     private static EnvModel Row(int i) =>
@@ -61,7 +73,7 @@ public class PerfTests(ITestOutputHelper output)
     {
         var env = new EnvService(new UndoHistory());
         var adapter = new EnvAdapter(env, new FakeLog());
-        var added = Enumerable.Range(0, 8000).Select(i => new EnvModel
+        static List<EnvModel> Added() => Enumerable.Range(0, 8000).Select(i => new EnvModel
         {
             Name = $"ENVIRO_O8_{i}",
             Path = $"value{i}",
@@ -69,10 +81,19 @@ public class PerfTests(ITestOutputHelper output)
             OriginalPath = $"value{i}",
             State = EnvironmentalVariableState.Added,
         }).ToList();
-        ((EnvScope)env.User).Replace(added);
+        ((EnvScope)env.User).Replace(Added());
 
         try
         {
+            // The first full-size runs pay tiered-JIT cost on slow machines (~40 ms vs ~20 ms
+            // steady state, reached only after a few runs), which reads as a false regression;
+            // warm the path up twice and measure the third run so the guard sees the algorithm,
+            // not the jitter.
+            adapter.ApplyAndClean(env.User);
+            ((EnvScope)env.User).Replace(Added());
+            adapter.ApplyAndClean(env.User);
+            ((EnvScope)env.User).Replace(Added());
+
             var sw = Stopwatch.StartNew();
             adapter.ApplyAndClean(env.User);
             sw.Stop();

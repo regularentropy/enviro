@@ -18,9 +18,10 @@ internal record UpdateResponse(
     IUpdateHandle? Handle = null);
 
 /// <summary>
-/// The detected update layout. Installed means Velopack's Update.exe sits next to the exe;
-/// anything else (zip artifact, detection failure) is portable, where files are never
-/// replaced in place.
+/// The detected update layout. Installed means a Velopack layout the locator recognizes:
+/// no `.portable` marker beside the exe, Update.exe beside the exe or at the locator's
+/// updater path, and a locator-reported installed version. Anything else (zip artifact,
+/// pack directory, detection failure) is portable, where files are never replaced in place.
 /// </summary>
 internal sealed record InstallMode(bool IsInstalled);
 
@@ -54,8 +55,8 @@ internal interface IUpdateChecker
     /// in portable mode the GitHub latest-release endpoint is queried instead.
     /// </summary>
     /// <param name="cancellationToken">Cancels the portable GitHub request. The installed-layout
-    /// feed query has no cancellation support in the Velopack client, so it is bounded by the
-    /// checker's own request timeout instead.</param>
+    /// feed query has no cancellation support in the Velopack client, so it — and the release
+    /// metadata lookup that follows it — are bounded by the checker's own request timeout instead.</param>
     /// <returns>The announced update, or null when the running version is current (or the
     /// release data is unusable).</returns>
     /// <exception cref="HttpRequestException">Thrown when the portable request fails or the

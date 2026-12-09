@@ -51,7 +51,8 @@ internal sealed class UpdateChecker : IUpdateChecker
         {
             // The feed is the single source of truth: whatever it returns is what can be staged.
             // The Velopack client cannot be cancelled, so the wait is bounded here; a slow feed
-            // must not leave the menu entry disabled for minutes.
+            // must not leave the menu entry disabled for minutes. The release-metadata lookup
+            // shares the same budget.
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             timeout.CancelAfter(RequestTimeout);
 
@@ -63,7 +64,7 @@ internal sealed class UpdateChecker : IUpdateChecker
             // Notes and URL are presentation only: on any failure the constructed release
             // page link is used and the notes stay empty, so the UI never depends on this.
             var (tag, url, notes) = await _releaseMetadata
-                .ForVersionAsync(update.Version, cancellationToken)
+                .ForVersionAsync(update.Version, timeout.Token)
                 .ConfigureAwait(false);
 
             return UpdateChecker.ResponseFromTag(tag, url, notes, _metadata.Version) with { Handle = update };

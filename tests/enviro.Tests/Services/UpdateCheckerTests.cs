@@ -303,4 +303,20 @@ public class UpdateCheckerTests
         Assert.Equal("notes", response.ReleaseNotes);
         Assert.Equal("1.1.0", response.CurrentVersion);
     }
+
+    [Fact]
+    public async Task Installed_check_bounds_the_metadata_lookup_with_the_same_timeout()
+    {
+        var metadata = new FakeReleaseMetadata();
+        var bed = new UpdateTestBed { ReleaseMetadata = metadata };
+        bed.Feed.NextUpdate = new FakeUpdateHandle("2.0.0");
+        using var caller = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+
+        await bed.Checker.CheckForUpdatesAsync(caller.Token);
+
+        // The lookup must run under the checker's linked timeout token, not the raw caller
+        // token: two tag spellings against the shared 10 s client could otherwise take ~30 s
+        // with the menu entry disabled.
+        Assert.NotEqual(caller.Token, metadata.LastToken);
+    }
 }

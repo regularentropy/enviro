@@ -68,6 +68,9 @@ internal partial class MainForm
 
             var update = await _checker.CheckForUpdatesAsync();
 
+            if (IsDisposed || Disposing)
+                return;
+
             if (update is null)
             {
                 ShowTransientStatus("No updates found.");
@@ -81,6 +84,9 @@ internal partial class MainForm
         }
         catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException)
         {
+            if (IsDisposed || Disposing)
+                return;
+
             ReportUpdateCheckFailure(ex);
         }
         catch (Exception ex)
@@ -89,15 +95,22 @@ internal partial class MainForm
             // HTTP nor cancellation failures; this handler is async void, so without this catch
             // they would escape into the global crash dialog. Same answer as the startup path.
             _log.Error("Update check failed.", ex);
+
+            if (IsDisposed || Disposing)
+                return;
+
             DialogHelper.ShowInfo("Cannot check for updates right now.", "Updater");
         }
         finally
         {
-            // Only release the mark this handler took; a concurrent path may own it.
-            if (ownsCheck)
-                EndUpdateCheck();
+            if (!IsDisposed && !Disposing)
+            {
+                // Only release the mark this handler took; a concurrent path may own it.
+                if (ownsCheck)
+                    EndUpdateCheck();
 
-            checkForUpdatesToolStripMenuItem.Enabled = true;
+                checkForUpdatesToolStripMenuItem.Enabled = true;
+            }
         }
     }
 

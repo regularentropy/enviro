@@ -268,7 +268,7 @@ internal sealed class GitHubReleaseMetadata(MetadataRepository metadata, IAppLog
                     url.Length > 0 ? url : metadata.ReleaseByTagLink(candidate),
                     ReadString(doc.RootElement, "body"));
             }
-            catch (Exception ex) when (ex is not OperationCanceledException)
+            catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
             {
                 // An unreachable host will not answer the other spelling either.
                 log.Info($"Release metadata for v{version} is unavailable ({ex.Message}); using the constructed release page link.");

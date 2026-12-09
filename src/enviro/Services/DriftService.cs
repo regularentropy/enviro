@@ -76,19 +76,33 @@ internal sealed class DriftService(
         foreach (System.Collections.DictionaryEntry de in store.Read(scope.Type))
             live[(string)de.Key] = de.Value?.ToString();
 
+        List<EnvModel>? vanishedExternal = null;
+
         // The overlay writes are batched: a check that flips K flags raises one Reset instead of
         // K per-row events, each of which would fan out to the filter, the action state and the
         // status strip. A steady-state check whose writes are all no-ops reports no change and
-        // raises nothing at all. AddExternal below stays outside the batch — it notifies once
-        // on its own.
+        // raises nothing at all. AddExternal/RemoveExternal below stay outside the batch — they
+        // notify once on their own.
         scope.BatchOverlayWrites(() =>
         {
             var changed = false;
 
             foreach (EnvModel row in scope.Rows)
             {
-                var baseline = row.State == EnvironmentalVariableState.Added ? null : row.OriginalPath;
-                live.TryGetValue(row.OriginalName, out var liveValue);
+                var isAdded = row.State == EnvironmentalVariableState.Added;
+                var lookupName = isAdded ? row.Name : row.OriginalName;
+                var baseline = isAdded ? null : row.OriginalPath;
+                live.TryGetValue(lookupName, out var liveValue);
+
+                if (row.IsExternal && isAdded && liveValue is null)
+                {
+                    // An externally created variable vanished before Apply: remove it rather than
+                    // leaving it as a pending Added row that would resurrect it.
+                    vanishedExternal ??= [];
+                    vanishedExternal.Add(row);
+                    continue;
+                }
+
                 var drifted = !(row.State == EnvironmentalVariableState.Deleted && liveValue is null)
                     && !string.Equals(liveValue, baseline, StringComparison.Ordinal);
                 var newLive = drifted ? liveValue : null;
@@ -99,7 +113,7 @@ internal sealed class DriftService(
                 if (drifted && !row.IsDrifted)
                 {
                     var change = liveValue is null ? "was deleted outside enviro" : "was changed outside enviro";
-                    log?.Info($"Drift detected: {scope.Type} variable \"{row.OriginalName}\" {change}");
+                    log?.Info($"Drift detected: {scope.Type} variable \"{lookupName}\" {change}");
                 }
 
                 // The models suppress no-op writes on their own, so compare first: this flag is
@@ -113,6 +127,14 @@ internal sealed class DriftService(
             return changed;
         });
 
+        if (vanishedExternal is not null)
+        {
+            scope.RemoveExternal(vanishedExternal);
+
+            foreach (var row in vanishedExternal)
+                log?.Info($"Drift cleared: {scope.Type} variable \"{row.Name}\" was deleted outside enviro");
+        }
+
         // Live names no row holds were created outside enviro: they come in as Added+drifted rows
         // (without an undo delta — AddExternal records none), so the pending count and the drift
         // overlay make them visible and Apply's delete can still remove them. AddExternal skips
@@ -122,7 +144,8 @@ internal sealed class DriftService(
         foreach (EnvModel row in scope.Rows)
         {
             known.Add(row.Name);
-            known.Add(row.OriginalName);
+            if (row.State != EnvironmentalVariableState.Added)
+                known.Add(row.OriginalName);
         }
 
         var external = live
@@ -136,6 +159,7 @@ internal sealed class DriftService(
                 State = EnvironmentalVariableState.Added,
                 IsDrifted = true,
                 LiveValue = kv.Value,
+                IsExternal = true,
             })
             .ToList();
 
@@ -199,29 +223,29 @@ internal sealed class DriftService(
         if (scope is null || !canMutate)
             return false;
 
+        var targetName = pm.State == EnvironmentalVariableState.Added ? pm.Name : pm.OriginalName;
+
         try
         {
             // An Added row's baseline is absent by definition, so reverting it deletes the
             // variable something outside enviro created.
-            store.Write(pm.OriginalName, pm.State == EnvironmentalVariableState.Added ? null : pm.OriginalPath, scope.Type);
+            store.Write(targetName, pm.State == EnvironmentalVariableState.Added ? null : pm.OriginalPath, scope.Type);
         }
         catch (Exception ex)
         {
-            log?.Error($"Failed to revert variable '{pm.OriginalName}' to its baseline.", ex);
+            log?.Error($"Failed to revert variable '{targetName}' to its baseline.", ex);
             return false;
         }
 
         pm.IsDrifted = false;
         pm.LiveValue = null;
 
-        // An Added row is a variable the workspace never held (it came in through AddExternal):
-        // the revert just deleted that external creation from the registry, so the row leaves the
-        // scope too — left pending-Added, the next Apply would write the variable right back.
-        // Delete removes an Added row outright and records the removal, so undo can bring it back.
-        if (pm.State == EnvironmentalVariableState.Added)
+        // Only an externally created Added row leaves the scope on revert; a user-created pending
+        // Added row stays in the scope after the colliding external registry key is deleted.
+        if (pm.State == EnvironmentalVariableState.Added && pm.IsExternal)
             scope.Delete(pm);
 
-        log?.Info($"Reverted {scope.Type} variable \"{pm.OriginalName}\" to baseline");
+        log?.Info($"Reverted {scope.Type} variable \"{targetName}\" to baseline");
 
         return true;
     }

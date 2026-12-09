@@ -366,4 +366,21 @@ public class RegFileServiceTests : IDisposable
         Assert.Equal(@"%TEMP%\", file.User!["ODD_LEN"]);
     }
 
+    [Fact]
+    public void Read_trims_whitespace_around_section_headers()
+    {
+        var path = TempFile("whitespace-header.reg");
+        File.WriteAllText(
+            path,
+            "Windows Registry Editor Version 5.00\r\n\r\n"
+            + "  [HKEY_CURRENT_USER\\Environment]  \r\n"
+            + "\"FOO\"=\"bar\"\r\n");
+
+        var (file, error) = _service.Read(path);
+
+        Assert.Null(error);
+        Assert.NotNull(file?.User);
+        Assert.Equal("bar", file!.User!["FOO"]);
+    }
+
 }

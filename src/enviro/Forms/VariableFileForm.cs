@@ -39,6 +39,11 @@ internal sealed partial class VariableFileForm : Form
     // click on one of its rows toggles all of them — the same as Space.
     private List<DataGridViewRow> _multiSelection = [];
 
+    // True between CellMouseDown on a checkbox cell inside _multiSelection and the matching
+    // CellValueChanged, so the single-row SelectionChanged caused by the click does not discard
+    // the group before it can be toggled.
+    private bool _pendingGroupClick;
+
     // Debounces the filter box (~120 ms): each keystroke restarts it and the row walk runs once
     // the typing pauses. It rides the designer's components container, so the form's Dispose
     // releases it with the rest of the components.
@@ -104,13 +109,27 @@ internal sealed partial class VariableFileForm : Form
         // Remember every multi-selection; a click on any other cell forgets the group.
         entriesGrid.SelectionChanged += (_, _) =>
         {
+            if (_updatingSelection)
+                return;
+
             if (entriesGrid.SelectedRows.Count > 1)
-                _multiSelection = entriesGrid.SelectedRows.Cast<DataGridViewRow>().ToList();
+                _multiSelection = entriesGrid.SelectedRows.Cast<DataGridViewRow>().Where(r => r.Visible).ToList();
+            else if (!_pendingGroupClick)
+                _multiSelection = [];
         };
         entriesGrid.CellMouseDown += (_, e) =>
         {
-            if (e.ColumnIndex != selectedColumn.Index || !_multiSelection.Any(r => r.Index == e.RowIndex))
+            if (e.RowIndex >= 0
+                && e.ColumnIndex == selectedColumn.Index
+                && _multiSelection.Any(r => r.Index == e.RowIndex))
+            {
+                _pendingGroupClick = true;
+            }
+            else
+            {
+                _pendingGroupClick = false;
                 _multiSelection = [];
+            }
         };
 
         FillGrid();
@@ -235,6 +254,7 @@ internal sealed partial class VariableFileForm : Form
                 foreach (var row in _multiSelection)
                 {
                     if (row.Index != e.RowIndex
+                        && row.Visible
                         && row.Tag is VariableFileEntry entry
                         && IsSelectable(entry))
                     {
@@ -246,9 +266,12 @@ internal sealed partial class VariableFileForm : Form
             finally
             {
                 _updatingSelection = false;
+                _pendingGroupClick = false;
             }
 
-            _multiSelection = [];
+            _multiSelection = entriesGrid.SelectedRows.Count > 1
+                ? entriesGrid.SelectedRows.Cast<DataGridViewRow>().Where(r => r.Visible).ToList()
+                : [];
             UpdateAcceptState();
         }
     }
@@ -307,6 +330,8 @@ internal sealed partial class VariableFileForm : Form
     {
         // A direct caller must not be overtaken by a debounced apply still pending from typing.
         _filterTimer.Stop();
+        _pendingGroupClick = false;
+        _multiSelection = [];
 
         var text = filterTextBox.Text.Trim();
         var visible = 0;
@@ -400,6 +425,16 @@ internal sealed partial class VariableFileForm : Form
         acceptButton.Enabled = selected > 0;
         selectAllButton.Enabled = selected < selectable;
         selectNoneButton.Enabled = selected > 0;
+    }
+
+    /// <summary>
+    /// Stops and disposes the filter debounce timer when the window closes.
+    /// </summary>
+    protected override void OnFormClosed(FormClosedEventArgs e)
+    {
+        _filterTimer.Stop();
+        _filterTimer.Dispose();
+        base.OnFormClosed(e);
     }
 
     /// <summary>

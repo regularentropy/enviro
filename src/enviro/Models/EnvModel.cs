@@ -86,4 +86,10 @@ internal class EnvModel : ObservableObject
         get;
         set => SetProperty(ref field, value);
     }
+
+    /// <summary>
+    /// Whether this row entered the scope via <c>AddExternal</c> (an external creation detected
+    /// by drift checking) rather than being created by the user.
+    /// </summary>
+    public bool IsExternal { get; set; }
 }

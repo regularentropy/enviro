@@ -290,4 +290,21 @@ public class UpdateCheckerTests
         // with the menu entry disabled.
         Assert.NotEqual(caller.Token, metadata.LastToken);
     }
+
+    [Fact]
+    public async Task Installed_check_falls_back_when_release_metadata_times_out()
+    {
+        // Simulate HttpClient.Timeout firing inside GitHubReleaseMetadata without caller cancellation.
+        var handler = new StubHttpHandler(_ => throw new TaskCanceledException("The request was canceled due to the configured HttpClient.Timeout."));
+        var bed = new UpdateTestBed();
+        bed.ReleaseMetadata = new GitHubReleaseMetadata(bed.Metadata, bed.Log, new HttpClient(handler));
+        bed.Feed.NextUpdate = new FakeUpdateHandle("2.0.0");
+
+        var result = await bed.Checker.CheckForUpdatesAsync(TestContext.Current.CancellationToken);
+
+        Assert.NotNull(result);
+        Assert.Equal("2.0.0", result.Tag);
+        Assert.Equal(bed.Metadata.ReleaseByTagLink("v2.0.0"), result.LastReleaseURL);
+        Assert.Equal(string.Empty, result.ReleaseNotes);
+    }
 }

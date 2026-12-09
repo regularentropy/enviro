@@ -188,12 +188,14 @@ internal sealed class RegFileService(IAppLog log, IVariableFileService variableF
         {
             lineNumber++;
 
-            if (line.Trim().Length == 0)
+            var trimmed = line.Trim();
+
+            if (trimmed.Length == 0)
                 continue;
 
-            if (line.StartsWith('[') && line.EndsWith(']'))
+            if (trimmed.StartsWith('[') && trimmed.EndsWith(']'))
             {
-                var key = Section(line);
+                var key = Section(trimmed);
                 scope = string.Equals(key, userSection, StringComparison.OrdinalIgnoreCase) ? EnvironmentalVariableType.User
                     : string.Equals(key, machineSection, StringComparison.OrdinalIgnoreCase) ? EnvironmentalVariableType.Machine
                     : null;

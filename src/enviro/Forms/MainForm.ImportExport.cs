@@ -14,7 +14,7 @@ internal partial class MainForm
     /// </summary>
     private void ExportVariables()
     {
-        var dialog = new CommonSaveFileDialog
+        using var dialog = new CommonSaveFileDialog
         {
             // No default extension: the extension is forced below to match the selected filter,
             // and overwrite is confirmed on the final name because the dialog only validates the
@@ -55,7 +55,7 @@ internal partial class MainForm
             return;
         }
 
-        var review = new VariableFileForm("Export variables", VariableFileDirection.Export, entries);
+        using var review = new VariableFileForm("Export variables", VariableFileDirection.Export, entries);
 
         if (review.ShowDialog(this) != DialogResult.OK)
             return;
@@ -82,7 +82,7 @@ internal partial class MainForm
     /// </summary>
     private void ImportVariables()
     {
-        var dialog = new CommonOpenFileDialog { Multiselect = false };
+        using var dialog = new CommonOpenFileDialog { Multiselect = false };
         dialog.Filters.Add(new CommonFileDialogFilter("JSON files", "*.json"));
         dialog.Filters.Add(new CommonFileDialogFilter("Registration files", "*.reg"));
 
@@ -112,7 +112,7 @@ internal partial class MainForm
             return;
         }
 
-        var review = new VariableFileForm("Import variables", VariableFileDirection.Import, entries);
+        using var review = new VariableFileForm("Import variables", VariableFileDirection.Import, entries);
 
         if (review.ShowDialog(this) != DialogResult.OK)
             return;

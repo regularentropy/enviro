@@ -183,6 +183,7 @@ public class CorruptedPathServiceTests
 
         public void Add(EnvModel pm) => throw new NotSupportedException();
         public void AddExternal(IReadOnlyList<EnvModel> rows) => throw new NotSupportedException();
+        public void RemoveExternal(IReadOnlyList<EnvModel> rows) => throw new NotSupportedException();
         public void BatchOverlayWrites(Func<bool> writes) => throw new NotSupportedException();
         public void Update(EnvModel model, string newValue) => throw new NotSupportedException();
         public UpsertOutcome Upsert(string name, string value, bool overwrite) => throw new NotSupportedException();

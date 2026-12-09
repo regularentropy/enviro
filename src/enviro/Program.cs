@@ -38,23 +38,43 @@ namespace enviro
             appLog.Info($"Enviro {version?.Major}.{version?.Minor}.{version?.Build} started.");
 
             Exception? lastReported = null;
+            var unhandledGate = new object();
 
             void ReportUnhandled(Exception? exception)
             {
-                // One log entry and one dialog per exception, even when both handlers see it.
-                if (exception is null || ReferenceEquals(exception, lastReported))
+                if (exception is null)
                     return;
 
-                lastReported = exception;
+                lock (unhandledGate)
+                {
+                    // One log entry and one dialog per exception, even when both handlers see it.
+                    if (ReferenceEquals(exception, lastReported))
+                        return;
+
+                    lastReported = exception;
+                }
+
                 appLog.Error("Unhandled exception", exception);
 
                 var details = appLog.Level == LogLevel.Off
                     ? "Logging is disabled in the settings, so no details were written."
                     : $"The details were written to:\n{appLog.FilePath}";
 
-                DialogHelper.ShowError(
-                    $"Enviro hit an unexpected error. {details}",
-                    "Unexpected error");
+                var message = $"Enviro hit an unexpected error. {details}";
+
+                var openForm = Application.OpenForms.Count > 0 ? Application.OpenForms[0] : null;
+                if (openForm is { IsDisposed: false, InvokeRequired: true })
+                {
+                    try
+                    {
+                        openForm.Invoke(() => DialogHelper.ShowError(message, "Unexpected error"));
+                        return;
+                    }
+                    catch (ObjectDisposedException) { }
+                    catch (InvalidOperationException) { }
+                }
+
+                DialogHelper.ShowError(message, "Unexpected error");
             }
 
             Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);

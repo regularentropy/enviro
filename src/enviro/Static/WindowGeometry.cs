@@ -59,13 +59,20 @@ internal static class WindowGeometry
     }
 
     /// <summary>
-    /// Whether the passed bounds are plausible and fit entirely inside one of the given working areas.
+    /// Invisible DWM resize-border overhang on snapped and screen-edge windows (typically 7-8 px
+    /// per side at 100% DPI, ~15 px at 200% DPI).
+    /// </summary>
+    private const int BorderTolerance = 16;
+
+    /// <summary>
+    /// Whether the passed bounds are plausible and fit inside one of the given working areas
+    /// (allowing for invisible DWM border overhang on snapped and screen-edge windows).
     /// </summary>
     /// <param name="bounds">The rectangle to check.</param>
     /// <param name="workingAreas">The screens' working areas, e.g. <c>Screen.AllScreens.Select(s =&gt; s.WorkingArea)</c>.</param>
-    /// <returns>True when the bounds are big enough and lie wholly inside one screen's working area.</returns>
+    /// <returns>True when the bounds are big enough and lie within one screen's working area (with DWM border tolerance).</returns>
     public static bool IsOnScreen(Rectangle bounds, IEnumerable<Rectangle> workingAreas) =>
         bounds.Width >= 200
         && bounds.Height >= 150
-        && workingAreas.Any(area => area.Contains(bounds));
+        && workingAreas.Any(area => Rectangle.Inflate(area, BorderTolerance, BorderTolerance).Contains(bounds));
 }

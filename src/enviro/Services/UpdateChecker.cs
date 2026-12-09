@@ -61,11 +61,26 @@ internal sealed class UpdateChecker : IUpdateChecker
             if (update is null)
                 return null;
 
-            // Notes and URL are presentation only: on any failure the constructed release
-            // page link is used and the notes stay empty, so the UI never depends on this.
-            var (tag, url, notes) = await _releaseMetadata
-                .ForVersionAsync(update.Version, timeout.Token)
-                .ConfigureAwait(false);
+            // Notes and URL are presentation only: on any failure (including the shared request
+            // timeout) the constructed release page link is used and the notes stay empty, so
+            // an already-succeeded feed check is never aborted.
+            string tag;
+            string url;
+            string notes;
+
+            try
+            {
+                (tag, url, notes) = await _releaseMetadata
+                    .ForVersionAsync(update.Version, timeout.Token)
+                    .ConfigureAwait(false);
+            }
+            catch (OperationCanceledException ex) when (!cancellationToken.IsCancellationRequested)
+            {
+                _log.Info($"Release metadata for v{update.Version} timed out ({ex.Message}); using the constructed release page link.");
+                tag = NormalizeTag(update.Version);
+                url = _metadata.ReleaseByTagLink($"v{update.Version}");
+                notes = string.Empty;
+            }
 
             return UpdateChecker.ResponseFromTag(tag, url, notes, _metadata.Version) with { Handle = update };
         }

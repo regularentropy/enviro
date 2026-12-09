@@ -53,6 +53,10 @@ public class ValidationHelperTests
     [Theory]
     [InlineData(@"\\host\share", false)]     // UNC is never treated as a local path
     [InlineData("//host/share", false)]
+    [InlineData(@"\/host\share", false)]
+    [InlineData(@"/\host\share", false)]
+    [InlineData("/MP /W4", false)]           // compiler/tool flags are not local directory paths
+    [InlineData("/usr/bin", false)]
     [InlineData("plain text", false)]
     [InlineData("", false)]
     [InlineData("   ", false)]

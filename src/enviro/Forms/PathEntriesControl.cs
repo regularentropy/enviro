@@ -40,6 +40,9 @@ internal partial class PathEntriesControl : UserControl
     /// <summary>The row a row drag is currently hovering as its drop target, or -1.</summary>
     private int _dragTargetRow = -1;
 
+    /// <summary>The pressed row and mouse-down point while waiting for the drag threshold.</summary>
+    private (int RowIndex, Point Origin)? _dragOrigin;
+
     private enum SegmentDeltaKind { Add, Remove, Move, Edit }
 
     /// <summary>
@@ -80,6 +83,8 @@ internal partial class PathEntriesControl : UserControl
         segmentsGrid.AllowDrop = true;
         segmentsGrid.KeyDown += GridKeyDown;
         segmentsGrid.MouseDown += GridMouseDown;
+        segmentsGrid.MouseMove += GridMouseMove;
+        segmentsGrid.MouseUp += GridMouseUp;
         segmentsGrid.DragEnter += GridDragOver;
         segmentsGrid.DragOver += GridDragOver;
         segmentsGrid.DragDrop += GridDragDrop;
@@ -145,6 +150,7 @@ internal partial class PathEntriesControl : UserControl
         _undo.Clear();
         _redo.Clear();
         _pendingEdit = null;
+        _dragOrigin = null;
 
         _suppressChange = true;
 
@@ -383,6 +389,7 @@ internal partial class PathEntriesControl : UserControl
                 Push(new(SegmentDeltaKind.Edit, e.RowIndex, -1, pending.OldValue, newValue));
 
             _pendingEdit = null;
+        _dragOrigin = null;
         }
 
         UpdateExistence(e.RowIndex);
@@ -392,6 +399,7 @@ internal partial class PathEntriesControl : UserControl
     private void GridCellEndEdit(object? sender, DataGridViewCellEventArgs e)
     {
         _pendingEdit = null;
+        _dragOrigin = null;
 
         if (e.RowIndex >= 0 && e.ColumnIndex == valueColumn.Index)
             UpdateExistence(e.RowIndex);
@@ -464,18 +472,48 @@ internal partial class PathEntriesControl : UserControl
     }
 
     /// <summary>
-    /// Starts a row drag (left button over a data row, not while editing).
+    /// Records the pressed row and mouse-down point; the drag itself only starts once the cursor
+    /// moves beyond <see cref="SystemInformation.DragSize"/> so normal clicks keep selecting rows.
     /// </summary>
     private void GridMouseDown(object? sender, MouseEventArgs e)
     {
         if (e.Button != MouseButtons.Left || IsEditing)
+        {
+            _dragOrigin = null;
             return;
+        }
 
         var hit = segmentsGrid.HitTest(e.X, e.Y);
-
-        if (hit.RowIndex >= 0)
-            _ = segmentsGrid.DoDragDrop(hit.RowIndex, DragDropEffects.Move);
+        _dragOrigin = hit.RowIndex >= 0 ? (hit.RowIndex, e.Location) : null;
     }
+
+    /// <summary>
+    /// Starts the row drag once the pointer leaves the <see cref="SystemInformation.DragSize"/>
+    /// threshold around the mouse-down point.
+    /// </summary>
+    private void GridMouseMove(object? sender, MouseEventArgs e)
+    {
+        if (_dragOrigin is not { } origin || (e.Button & MouseButtons.Left) == 0 || IsEditing)
+            return;
+
+        var dragSize = SystemInformation.DragSize;
+        var dragBox = new Rectangle(
+            origin.Origin.X - dragSize.Width / 2,
+            origin.Origin.Y - dragSize.Height / 2,
+            dragSize.Width,
+            dragSize.Height);
+
+        if (dragBox.Contains(e.X, e.Y))
+            return;
+
+        _dragOrigin = null;
+        _ = segmentsGrid.DoDragDrop(origin.RowIndex, DragDropEffects.Move);
+    }
+
+    /// <summary>
+    /// Clears any pending drag origin when the mouse button is released before the drag threshold.
+    /// </summary>
+    private void GridMouseUp(object? sender, MouseEventArgs e) => _dragOrigin = null;
 
     /// <summary>
     /// Drag-over feedback: a pressed row index is a move; the hovered row is the drop target.

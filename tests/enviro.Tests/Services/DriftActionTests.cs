@@ -291,4 +291,26 @@ public class DriftActionTests
         Assert.False(row.IsDrifted);
         Assert.Null(row.LiveValue);
     }
+
+    [Fact]
+    public void Revert_of_a_user_created_Added_row_keeps_the_row_and_deletes_the_colliding_registry_key()
+    {
+        var env = new EnvService(new UndoHistory());
+        ((EnvScope)env.User).Replace([]);
+        env.User.Add(new EnvModel { Name = "USER_NEW", Path = "mine" });
+        var row = env.User.GetByName("USER_NEW")!;
+        FlagDrift(row, "external");
+        var (svc, writes) = WriterService(env);
+
+        var reverted = svc.Revert(row);
+
+        Assert.True(reverted);
+        var write = Assert.Single(writes);
+        Assert.Equal("USER_NEW", write.Name);
+        Assert.Null(write.Value);
+        Assert.Same(row, env.User.GetByName("USER_NEW"));
+        Assert.Equal(EnvironmentalVariableState.Added, row.State);
+        Assert.False(row.IsDrifted);
+        Assert.Null(row.LiveValue);
+    }
 }

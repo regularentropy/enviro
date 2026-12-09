@@ -58,4 +58,13 @@ public class WindowGeometryTests
         Assert.False(WindowGeometry.IsOnScreen(new Rectangle(10, 20, 800, 600),
             [new Rectangle(2000, 0, 1920, 1080)])); // on another monitor only
     }
+
+    [Fact]
+    public void IsOnScreen_allows_snapped_windows_with_dwm_border_overhang()
+    {
+        var screen = new Rectangle(0, 0, 1920, 1080);
+
+        Assert.True(WindowGeometry.IsOnScreen(new Rectangle(-7, 0, 974, 1087), [screen]));  // left snap
+        Assert.True(WindowGeometry.IsOnScreen(new Rectangle(953, 0, 974, 1087), [screen])); // right snap
+    }
 }

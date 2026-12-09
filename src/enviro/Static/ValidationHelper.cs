@@ -186,19 +186,21 @@ internal static class ValidationHelper
         }
     }
 
+    private static bool IsSlash(char c) => c is '\\' or '/';
+
     /// <summary>
-    /// Whether the path is a UNC network path (<c>\\host\share</c>, in either slash style). Such a
-    /// path is never probed for existence: the probe would open an SMB session to the named host.
+    /// Whether the path is a UNC network path (<c>\\host\share</c>, in any slash or mixed-slash
+    /// style). Such a path is never probed for existence: the probe would open an SMB session to
+    /// the named host.
     /// </summary>
     /// <param name="path">The path as written.</param>
     /// <returns>True when the path names a network share.</returns>
     private static bool IsUncPath(string path) =>
-        path.StartsWith(@"\\", StringComparison.Ordinal)
-        || path.StartsWith("//", StringComparison.Ordinal);
+        path.Length >= 2 && IsSlash(path[0]) && IsSlash(path[1]);
 
     /// <summary>
-    /// Checks, whether the given string is the path to a directory. Network (UNC) paths are not
-    /// paths here: probing one would open an SMB session to the named host, so they read as text.
+    /// Checks whether the given string is a fully qualified local directory path. Network (UNC)
+    /// paths and <c>/</c>-prefixed flags (e.g. <c>/MP /W4</c>) are not local directory paths here.
     /// </summary>
     /// <param name="path"></param>
     /// <returns>True if is the path</returns>
@@ -207,16 +209,13 @@ internal static class ValidationHelper
         if (string.IsNullOrWhiteSpace(path))
             return false;
 
-        // A UNC root (\\host\share) names a network share, never a local folder; treat it as
-        // simple text so the corrupted-path scan never opens a connection to it.
+        // A UNC root (\\host\share, //host/share, \/host\share, /\host\share) names a network
+        // share, never a local folder; treat it as simple text so the scan never opens SMB.
         if (IsUncPath(path))
             return false;
 
-        // If the path has smth like C:\ in it
-        if (Path.IsPathRooted(path))
-            return true;
-
-        // If this is a simple text
-        return false;
+        // Require a fully qualified local path (e.g. C:\...) rather than Path.IsPathRooted, which
+        // also matches single-slash strings like compiler flags (/MP /W4).
+        return Path.IsPathFullyQualified(path);
     }
 }

@@ -549,4 +549,23 @@ public class ApplyUndoScenariosTests
         Assert.Equal(EnvironmentalVariableState.Added, a.State);
         Assert.True(ws.User.HasChanges());
     }
+
+    [Fact]
+    public void Undoing_an_edit_past_apply_on_a_formerly_added_row_yields_Modified_not_Added()
+    {
+        var ws = new Workspace();
+        ws.User.Replace([]);
+        ws.User.Add(new EnvModel { Name = "A", Path = "v1" });       // step 1: Added (A=v1)
+        var a = ws.User.GetByName("A")!;
+        ws.User.Update(a, "v2");                                      // step 2: Added (A=v2)
+        ws.User.MarkApplied(a, EnvironmentalVariableState.Added);     // step 3: system = A:v2
+
+        ws.Undo(); // undo apply -> Unchanged (A=v2)
+        ws.Undo(); // undo edit -> system has A:v2, row has A:v1 -> Modified, not Added
+
+        Assert.Equal(EnvironmentalVariableState.Modified, a.State);
+        Assert.Equal("A", a.OriginalName);
+        Assert.Equal("v2", a.OriginalPath);
+        Assert.Equal("v1", a.Path);
+    }
 }

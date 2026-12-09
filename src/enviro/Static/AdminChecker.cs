@@ -68,7 +68,7 @@ internal static class AdminChecker
         if (CanMutate(c))
             return true;
 
-        DialogHelper.ShowError("Access Denied", "Please run as administrator");
+        DialogHelper.ShowError("Please run as administrator.", "Access Denied");
         return false;
     }
 }

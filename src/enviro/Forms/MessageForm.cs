@@ -14,13 +14,14 @@ namespace enviro.Forms;
 /// </remarks>
 internal sealed class MessageForm : Form
 {
-    /// <summary>One bitmap per stock icon, created once and shared by every message.</summary>
-    private static readonly Dictionary<MessageBoxIcon, Image> Glyphs = new()
+    /// <summary>Creates a per-instance bitmap for a stock icon so GDI+ bitmaps are never shared across threads.</summary>
+    private static Bitmap? CreateGlyph(MessageBoxIcon icon) => icon switch
     {
-        [MessageBoxIcon.Information] = SystemIcons.Information.ToBitmap(),
-        [MessageBoxIcon.Warning] = SystemIcons.Warning.ToBitmap(),
-        [MessageBoxIcon.Error] = SystemIcons.Error.ToBitmap(),
-        [MessageBoxIcon.Question] = SystemIcons.Question.ToBitmap(),
+        MessageBoxIcon.Information => SystemIcons.Information.ToBitmap(),
+        MessageBoxIcon.Warning => SystemIcons.Warning.ToBitmap(),
+        MessageBoxIcon.Error => SystemIcons.Error.ToBitmap(),
+        MessageBoxIcon.Question => SystemIcons.Question.ToBitmap(),
+        _ => null,
     };
 
     /// <summary>
@@ -58,8 +59,9 @@ internal sealed class MessageForm : Form
             Dock = DockStyle.Fill,
         };
 
-        if (Glyphs.TryGetValue(icon, out var glyph))
+        if (CreateGlyph(icon) is { } glyph)
         {
+            Disposed += (_, _) => glyph.Dispose();
             body.Controls.Add(new PictureBox
             {
                 Image = glyph,

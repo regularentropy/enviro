@@ -194,4 +194,41 @@ public class DriftServiceTests
 
         Assert.Equal(1, events);
     }
+
+    [Fact]
+    public void An_externally_created_variable_that_vanishes_before_apply_is_removed_from_scope()
+    {
+        var env = EnvWith([], []);
+        var userLive = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase) { ["EXT"] = "v" };
+        var svc = NewService(env, userLive, Live());
+
+        svc.CheckScope(env.User);
+        Assert.Single(env.User.Rows);
+
+        userLive.Remove("EXT");
+        svc.CheckScope(env.User);
+
+        Assert.Empty(env.User.Rows);
+        Assert.False(env.HasChanges());
+    }
+
+    [Fact]
+    public void A_renamed_Added_row_detects_external_collision_on_new_name_and_does_not_suppress_original_name()
+    {
+        var env = EnvWith([], []);
+        env.User.Add(new EnvModel { Name = "X", Path = "v1" });
+        var row = env.User.GetByName("X")!;
+        env.User.ApplyEdit(row, "Y", "v1");
+
+        var svc = NewService(env, Live(("Y", "ext-y"), ("X", "ext-x")), Live());
+
+        svc.CheckScope(env.User);
+
+        Assert.True(row.IsDrifted);
+        Assert.Equal("ext-y", row.LiveValue);
+        var extX = env.User.GetByName("X");
+        Assert.NotNull(extX);
+        Assert.True(extX!.IsDrifted);
+        Assert.Equal("ext-x", extX.LiveValue);
+    }
 }

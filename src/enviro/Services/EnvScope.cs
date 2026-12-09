@@ -73,6 +73,13 @@ internal interface IEnvScope
     void AddExternal(IReadOnlyList<EnvModel> rows);
 
     /// <summary>
+    /// Removes externally created variables that vanished from the live system before being applied,
+    /// without recording an undo delta.
+    /// </summary>
+    /// <param name="rows">The external rows to remove.</param>
+    void RemoveExternal(IReadOnlyList<EnvModel> rows);
+
+    /// <summary>
     /// Runs a batch of in-place row writes with list notifications suspended, raising a single
     /// Reset for the whole batch — but only when the body reports that a value actually moved,
     /// so a batch of no-op writes stays completely silent. Used for overlay properties (the
@@ -478,9 +485,7 @@ internal sealed class EnvScope(EnvironmentalVariableType type, IUndoHistory hist
             ? EnvironmentalVariableState.Added
             : fields.Name == baseName && fields.Path == basePath
                 ? EnvironmentalVariableState.Unchanged
-                : fields.State == EnvironmentalVariableState.Added
-                    ? EnvironmentalVariableState.Added
-                    : EnvironmentalVariableState.Modified;
+                : EnvironmentalVariableState.Modified;
     }
 
     /// <summary>
@@ -511,7 +516,8 @@ internal sealed class EnvScope(EnvironmentalVariableType type, IUndoHistory hist
         foreach (var row in rows)
         {
             byName.Add(row.Name);
-            byName.Add(row.OriginalName);
+            if (row.State != EnvironmentalVariableState.Added)
+                byName.Add(row.OriginalName);
         }
 
         var added = false;
@@ -524,6 +530,7 @@ internal sealed class EnvScope(EnvironmentalVariableType type, IUndoHistory hist
                 if (!byName.Add(row.Name))
                     continue;
 
+                row.IsExternal = true;
                 rows.Add(row);
                 added = true;
             }
@@ -534,6 +541,33 @@ internal sealed class EnvScope(EnvironmentalVariableType type, IUndoHistory hist
         }
 
         if (added)
+            rows.ResetBindings();
+    }
+
+    /// <summary>
+    /// Removes externally created variables that vanished from the live system before being applied,
+    /// without recording an undo delta.
+    /// </summary>
+    /// <param name="vanishedRows">The external rows to remove.</param>
+    public void RemoveExternal(IReadOnlyList<EnvModel> vanishedRows)
+    {
+        if (vanishedRows.Count == 0)
+            return;
+
+        var removed = false;
+        rows.RaiseListChangedEvents = false;
+
+        try
+        {
+            foreach (var row in vanishedRows)
+                removed |= rows.Remove(row);
+        }
+        finally
+        {
+            rows.RaiseListChangedEvents = true;
+        }
+
+        if (removed)
             rows.ResetBindings();
     }
 
@@ -941,6 +975,7 @@ internal sealed class EnvScope(EnvironmentalVariableType type, IUndoHistory hist
         // The row now matches the system again, so any drift flag from before the write is stale.
         model.IsDrifted = false;
         model.LiveValue = null;
+        model.IsExternal = false;
         _appliedDeleted.Remove(model);
         Record(deltas, model, before);
     });
@@ -983,6 +1018,7 @@ internal sealed class EnvScope(EnvironmentalVariableType type, IUndoHistory hist
         // The workspace now agrees with the registry again, so the overlay is stale.
         pm.IsDrifted = false;
         pm.LiveValue = null;
+        pm.IsExternal = false;
 
         Record(deltas, pm, before);
     });

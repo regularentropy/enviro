@@ -100,7 +100,10 @@ internal sealed class CorruptedPathService : ICorruptedPathService
         _pending.Clear();
 
         foreach (var cancellation in pending)
+        {
             cancellation.Cancel();
+            cancellation.Dispose();
+        }
     }
 
     public void ClearOverlay()
@@ -109,8 +112,18 @@ internal sealed class CorruptedPathService : ICorruptedPathService
 
         foreach (var scope in _env.Scopes)
         {
-            foreach (var row in scope.Rows.OfType<EnvModel>())
-                row.IsCorrupted = false;
+            scope.BatchOverlayWrites(() =>
+            {
+                var changed = false;
+
+                foreach (var row in scope.Rows.OfType<EnvModel>())
+                {
+                    changed |= row.IsCorrupted;
+                    row.IsCorrupted = false;
+                }
+
+                return changed;
+            });
         }
     }
 
@@ -204,6 +217,9 @@ internal sealed class CorruptedPathService : ICorruptedPathService
     private void CancelScope(IEnvScope scope)
     {
         if (_pending.Remove(scope, out var cancellation))
+        {
             cancellation.Cancel();
+            cancellation.Dispose();
+        }
     }
 }

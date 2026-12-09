@@ -249,24 +249,25 @@ internal sealed class GitHubReleaseMetadata(MetadataRepository metadata, IAppLog
         {
             try
             {
-                using var request = new HttpRequestMessage(HttpMethod.Get, metadata.ReleaseApiLink(candidate));
-                request.Headers.UserAgent.ParseAdd(metadata.Title);
-
-                using var response = await client.SendAsync(request, cancellationToken).ConfigureAwait(false);
-                if (!response.IsSuccessStatusCode)
+                var json = await UpdateChecker.SendGitHubGetAsync(
+                    client,
+                    metadata.ReleaseApiLink(candidate),
+                    metadata.Title,
+                    throwOnErrorStatus: false,
+                    cancellationToken).ConfigureAwait(false);
+                if (json is null)
                     continue;
 
-                var json = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
                 using var doc = JsonDocument.Parse(json);
 
                 // The tag the API reports wins over the spelling this lookup tried.
-                var tag = UpdateChecker.NormalizeTag(ReadString(doc.RootElement, "tag_name"));
-                var url = ReadString(doc.RootElement, "html_url");
+                var tag = UpdateChecker.NormalizeTag(UpdateChecker.ReadString(doc.RootElement, "tag_name"));
+                var url = UpdateChecker.ReadString(doc.RootElement, "html_url");
 
                 return (
                     tag.Length > 0 ? tag : UpdateChecker.NormalizeTag(candidate),
                     url.Length > 0 ? url : metadata.ReleaseByTagLink(candidate),
-                    ReadString(doc.RootElement, "body"));
+                    UpdateChecker.ReadString(doc.RootElement, "body"));
             }
             catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
             {
@@ -281,13 +282,4 @@ internal sealed class GitHubReleaseMetadata(MetadataRepository metadata, IAppLog
             metadata.ReleaseByTagLink($"v{version}"),
             string.Empty);
     }
-
-    /// <summary>
-    /// Reads a string property, treating a missing, null or non-string property as an empty
-    /// string — a number or array where text is expected is "cannot tell", not a crash.
-    /// </summary>
-    private static string ReadString(JsonElement element, string property) =>
-        element.TryGetProperty(property, out var value) && value.ValueKind == JsonValueKind.String
-            ? value.GetString() ?? string.Empty
-            : string.Empty;
 }

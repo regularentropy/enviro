@@ -285,19 +285,22 @@ internal sealed class RegFileService(IAppLog log, IVariableFileService variableF
             bytes.Add((byte)value);
         }
 
+        Encoding encoding;
         if (isRegedit4)
         {
             Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
-            var ansi = Encoding.GetEncoding(CultureInfo.CurrentCulture.TextInfo.ANSICodePage);
-            var ansiText = ansi.GetString([.. bytes]);
-            return ansiText.EndsWith('\0') ? ansiText[..^1] : ansiText;
+            encoding = Encoding.GetEncoding(CultureInfo.CurrentCulture.TextInfo.ANSICodePage);
+        }
+        else
+        {
+            // An odd byte count would truncate the last UTF-16LE code unit; refuse instead.
+            if (bytes.Count % 2 != 0)
+                return null;
+
+            encoding = Encoding.Unicode;
         }
 
-        // An odd byte count would truncate the last UTF-16LE code unit; refuse instead.
-        if (bytes.Count % 2 != 0)
-            return null;
-
-        var text = Encoding.Unicode.GetString([.. bytes]);
+        var text = encoding.GetString([.. bytes]);
         return text.EndsWith('\0') ? text[..^1] : text;
     }
 

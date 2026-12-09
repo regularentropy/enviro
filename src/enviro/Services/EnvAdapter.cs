@@ -263,20 +263,11 @@ internal sealed class EnvAdapter(
             return;
 
         // One list reset after the whole run instead of one notification per written row.
-        // IEnvScope.Rows is only ever the scope's BindingList<EnvModel>, which owns the events.
-        var rows = (BindingList<EnvModel>)scope.Rows;
-        rows.RaiseListChangedEvents = false;
-
-        try
+        scope.BatchWrites(() =>
         {
             foreach (var item in succeeded)
                 scope.MarkApplied(item.Model, item.State);
-        }
-        finally
-        {
-            rows.RaiseListChangedEvents = true;
-            rows.ResetBindings();
-        }
+        });
     }
 
     /// <summary>

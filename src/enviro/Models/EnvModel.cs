@@ -92,4 +92,15 @@ internal class EnvModel : ObservableObject
     /// by drift checking) rather than being created by the user.
     /// </summary>
     public bool IsExternal { get; set; }
+
+    /// <summary>
+    /// Clears the drift overlay flags on this row, and optionally clears <see cref="IsExternal"/>.
+    /// </summary>
+    internal void ClearDrift(bool clearExternal = false)
+    {
+        IsDrifted = false;
+        LiveValue = null;
+        if (clearExternal)
+            IsExternal = false;
+    }
 }

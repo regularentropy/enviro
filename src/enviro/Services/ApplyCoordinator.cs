@@ -1,4 +1,5 @@
 using enviro.Models;
+using enviro.Static;
 
 namespace enviro.Services;
 
@@ -104,5 +105,5 @@ internal sealed class ApplyCoordinator(IEnvService _es, IEnvAdapter _adapter, IU
     }
 
     private static int CountPending(IEnvScope scope) =>
-        scope.Rows.OfType<EnvModel>().Count(v => v.State != EnvironmentalVariableState.Unchanged);
+        StateCounter.CountPending(scope);
 }

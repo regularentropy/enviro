@@ -85,22 +85,14 @@ internal sealed class UpdateChecker : IUpdateChecker
             return UpdateChecker.ResponseFromTag(tag, url, notes, _metadata.Version) with { Handle = update };
         }
 
-        using var request = new HttpRequestMessage(HttpMethod.Get, _metadata.APILink);
-        request.Headers.UserAgent.ParseAdd(_metadata.Title);
+        var json = await SendGitHubGetAsync(
+            _client,
+            _metadata.APILink,
+            _metadata.Title,
+            throwOnErrorStatus: true,
+            cancellationToken).ConfigureAwait(false);
 
-        using var response = await _client.SendAsync(request, cancellationToken).ConfigureAwait(false);
-
-        if (!response.IsSuccessStatusCode)
-        {
-            throw new HttpRequestException(
-                $"Request failed: {response.ReasonPhrase}",
-                null,
-                response.StatusCode);
-        }
-
-        var json = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
-
-        return UpdateChecker.ParseRelease(json, _metadata.Version, _log) is { } portable
+        return json is not null && UpdateChecker.ParseRelease(json, _metadata.Version, _log) is { } portable
             ? portable
             : null;
     }
@@ -196,6 +188,36 @@ internal sealed class UpdateChecker : IUpdateChecker
         && version.Major == current.Major
         && version.Minor == current.Minor
         && version.Build == current.Build;
+
+    /// <summary>
+    /// Issues a GitHub API GET request with the application user-agent and reads the response body.
+    /// </summary>
+    internal static async Task<string?> SendGitHubGetAsync(
+        HttpClient client,
+        string url,
+        string userAgent,
+        bool throwOnErrorStatus,
+        CancellationToken cancellationToken)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, url);
+        request.Headers.UserAgent.ParseAdd(userAgent);
+
+        using var response = await client.SendAsync(request, cancellationToken).ConfigureAwait(false);
+        if (!response.IsSuccessStatusCode)
+        {
+            if (throwOnErrorStatus)
+            {
+                throw new HttpRequestException(
+                    $"Request failed: {response.ReasonPhrase}",
+                    null,
+                    response.StatusCode);
+            }
+
+            return null;
+        }
+
+        return await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+    }
 
     /// <summary>
     /// Reads a string property, treating a missing, null or non-string property as an empty

@@ -89,6 +89,12 @@ internal interface IEnvScope
     void BatchOverlayWrites(Func<bool> writes);
 
     /// <summary>
+    /// Runs a batch of row writes with list notifications suspended, then raises a single Reset.
+    /// </summary>
+    /// <param name="writes">The writes to perform.</param>
+    void BatchWrites(Action writes);
+
+    /// <summary>
     /// Updates the path value of an environmental variable and marks it as modified.
     /// </summary>
     /// <param name="model">The model to update.</param>
@@ -258,10 +264,9 @@ internal sealed class EnvScope(EnvironmentalVariableType type, IUndoHistory hist
     /// An optional action run while notifications are suppressed, e.g. restoring field values on
     /// the rows that are about to be refilled.
     /// </param>
-    private void Refill(IReadOnlyList<EnvModel> newRows, Action? beforeRefill = null)
-    {
-        rows.RaiseListChangedEvents = false;
-        try
+    private void Refill(IReadOnlyList<EnvModel> newRows, Action? beforeRefill = null) =>
+        // Listeners do their O(n) work once (filter, action state, status strip) instead of per row.
+        BatchWrites(() =>
         {
             beforeRefill?.Invoke();
 
@@ -271,15 +276,17 @@ internal sealed class EnvScope(EnvironmentalVariableType type, IUndoHistory hist
             {
                 rows.Add(row);
             }
-        }
-        finally
-        {
-            rows.RaiseListChangedEvents = true;
-        }
+        });
 
-        // Listeners do their O(n) work once (filter, action state, status strip) instead of per row.
-        rows.ResetBindings();
-    }
+    /// <summary>
+    /// Runs a batch of row writes with notifications suspended, then raises a single Reset.
+    /// </summary>
+    /// <param name="writes">The writes to perform.</param>
+    public void BatchWrites(Action writes) => BatchOverlayWrites(() =>
+    {
+        writes();
+        return true;
+    });
 
     /// <summary>
     /// Runs a batch of in-place row writes with notifications suspended, then raises a single
@@ -405,45 +412,34 @@ internal sealed class EnvScope(EnvironmentalVariableType type, IUndoHistory hist
     /// </summary>
     /// <param name="delta">The scope delta whose before-side is applied.</param>
     /// <param name="forward">False for undo (reverse order), true for redo (mutation order).</param>
-    public void ApplyDelta(ScopeDelta delta, bool forward)
+    public void ApplyDelta(ScopeDelta delta, bool forward) => BatchWrites(() =>
     {
-        rows.RaiseListChangedEvents = false;
+        var count = delta.Rows.Count;
 
-        try
+        for (var n = 0; n < count; n++)
         {
-            var count = delta.Rows.Count;
+            var row = delta.Rows[forward ? n : count - 1 - n];
 
-            for (var n = 0; n < count; n++)
+            if (row.Before is null)
             {
-                var row = delta.Rows[forward ? n : count - 1 - n];
-
-                if (row.Before is null)
-                {
-                    rows.Remove(row.Model);
-                    continue;
-                }
-
-                if (row.After is null)
-                {
-                    // Reinsert after the anchor's current position; the recorded Index is only a
-                    // fallback, because an unrecorded Sort may have moved the list since.
-                    var at = row.Anchor is { } anchor && rows.Contains(anchor)
-                        ? rows.IndexOf(anchor) + 1
-                        : Math.Clamp(row.Index, 0, rows.Count);
-
-                    rows.Insert(at, row.Model);
-                }
-
-                WriteFields(row.Model, row.Before);
+                rows.Remove(row.Model);
+                continue;
             }
-        }
-        finally
-        {
-            rows.RaiseListChangedEvents = true;
-        }
 
-        rows.ResetBindings();
-    }
+            if (row.After is null)
+            {
+                // Reinsert after the anchor's current position; the recorded Index is only a
+                // fallback, because an unrecorded Sort may have moved the list since.
+                var at = row.Anchor is { } anchor && rows.Contains(anchor)
+                    ? rows.IndexOf(anchor) + 1
+                    : Math.Clamp(row.Index, 0, rows.Count);
+
+                rows.Insert(at, row.Model);
+            }
+
+            WriteFields(row.Model, row.Before);
+        }
+    });
 
     /// <summary>
     /// Writes a recorded field set back into a live model. The state is reconciled against the
@@ -509,22 +505,28 @@ internal sealed class EnvScope(EnvironmentalVariableType type, IUndoHistory hist
     /// skipped silently; the batch raises one change notification, like Replace/Import.
     /// </summary>
     /// <param name="newRows">The rows the live system holds but the workspace does not.</param>
-    public void AddExternal(IReadOnlyList<EnvModel> newRows)
+    internal static HashSet<string> CollectKnownNames(IEnumerable<EnvModel> source)
     {
         var byName = new HashSet<string>(EnvModel.NameComparer);
 
-        foreach (var row in rows)
+        foreach (var row in source)
         {
             byName.Add(row.Name);
             if (row.State != EnvironmentalVariableState.Added)
                 byName.Add(row.OriginalName);
         }
 
-        var added = false;
-        rows.RaiseListChangedEvents = false;
+        return byName;
+    }
 
-        try
+    public void AddExternal(IReadOnlyList<EnvModel> newRows)
+    {
+        var byName = CollectKnownNames(rows);
+
+        BatchOverlayWrites(() =>
         {
+            var added = false;
+
             foreach (var row in newRows)
             {
                 if (!byName.Add(row.Name))
@@ -534,14 +536,9 @@ internal sealed class EnvScope(EnvironmentalVariableType type, IUndoHistory hist
                 rows.Add(row);
                 added = true;
             }
-        }
-        finally
-        {
-            rows.RaiseListChangedEvents = true;
-        }
 
-        if (added)
-            rows.ResetBindings();
+            return added;
+        });
     }
 
     /// <summary>
@@ -554,21 +551,15 @@ internal sealed class EnvScope(EnvironmentalVariableType type, IUndoHistory hist
         if (vanishedRows.Count == 0)
             return;
 
-        var removed = false;
-        rows.RaiseListChangedEvents = false;
-
-        try
+        BatchOverlayWrites(() =>
         {
+            var removed = false;
+
             foreach (var row in vanishedRows)
                 removed |= rows.Remove(row);
-        }
-        finally
-        {
-            rows.RaiseListChangedEvents = true;
-        }
 
-        if (removed)
-            rows.ResetBindings();
+            return removed;
+        });
     }
 
     /// <summary>
@@ -684,23 +675,21 @@ internal sealed class EnvScope(EnvironmentalVariableType type, IUndoHistory hist
 
         // One refresh for the whole file, like Replace/Sort's refill: a 500-row file is one
         // notification instead of 500.
-        rows.RaiseListChangedEvents = false;
-
-        // One name index for the batch: GetByName is a linear scan, so resolving every entry through
-        // it makes a large file quadratic (a 100k-entry import took 85 s on the UI thread). Rows
-        // added below are put into the index too, so a name repeated later in the same file still
-        // resolves to the row this batch created.
-        var byName = new Dictionary<string, EnvModel>(EnvModel.NameComparer);
-
-        // Each row is indexed under its baseline first and its current name second so a row
-        // currently holding a name always wins over another row's freed OriginalName.
-        foreach (var row in rows)
-            byName[row.OriginalName] = row;
-        foreach (var row in rows)
-            byName[row.Name] = row;
-
-        try
+        BatchWrites(() =>
         {
+            // One name index for the batch: GetByName is a linear scan, so resolving every entry through
+            // it makes a large file quadratic (a 100k-entry import took 85 s on the UI thread). Rows
+            // added below are put into the index too, so a name repeated later in the same file still
+            // resolves to the row this batch created.
+            var byName = new Dictionary<string, EnvModel>(EnvModel.NameComparer);
+
+            // Each row is indexed under its baseline first and its current name second so a row
+            // currently holding a name always wins over another row's freed OriginalName.
+            foreach (var row in rows)
+                byName[row.OriginalName] = row;
+            foreach (var row in rows)
+                byName[row.Name] = row;
+
             foreach (var (name, value) in entries)
             {
                 if (!ValidationHelper.IsValidEnvironmentVariableInput(name, value))
@@ -772,13 +761,7 @@ internal sealed class EnvScope(EnvironmentalVariableType type, IUndoHistory hist
                 else
                     overwritten++;
             }
-        }
-        finally
-        {
-            rows.RaiseListChangedEvents = true;
-        }
-
-        rows.ResetBindings();
+        });
 
         return new ImportOutcome(added, overwritten, unchanged, skipped);
     }
@@ -868,10 +851,7 @@ internal sealed class EnvScope(EnvironmentalVariableType type, IUndoHistory hist
     {
         if (pm.State == EnvironmentalVariableState.Added)
         {
-            var index = rows.IndexOf(pm);
-            var anchor = index > 0 ? rows[index - 1] : null;
-            rows.Remove(pm);
-            deltas.Add(new(pm, index, anchor, RowFields.Of(pm), null));
+            RemoveWithDelta(deltas, pm);
             return;
         }
 
@@ -879,6 +859,14 @@ internal sealed class EnvScope(EnvironmentalVariableType type, IUndoHistory hist
         pm.State = EnvironmentalVariableState.Deleted;
         Record(deltas, pm, before);
     });
+
+    private void RemoveWithDelta(List<RowDelta> deltas, EnvModel model)
+    {
+        var index = rows.IndexOf(model);
+        var anchor = index > 0 ? rows[index - 1] : null;
+        rows.Remove(model);
+        deltas.Add(new(model, index, anchor, RowFields.Of(model), null));
+    }
 
     /// <summary>
     /// Checks if a variable with the same name exists in this scope.
@@ -934,22 +922,7 @@ internal sealed class EnvScope(EnvironmentalVariableType type, IUndoHistory hist
     /// Restores a deleted environmental variable by marking it as unchanged under its original name.
     /// </summary>
     /// <param name="pm">The model to restore.</param>
-    public void Restore(EnvModel pm) => Mutate(deltas =>
-    {
-        if (!EnvModel.SameName(pm.Name, pm.OriginalName) && HasOtherWithName(pm, pm.OriginalName))
-            return;
-
-        var before = RowFields.Of(pm);
-        pm.Name = pm.OriginalName;
-        pm.Path = pm.OriginalPath; // restore the baseline value too, mirroring Reset
-        // A row whose applied deletion was undone is absent from the system, so restoring it
-        // means creating it again, not claiming it is unchanged. Read-only against the set,
-        // like Reset: the membership must survive this step's undo.
-        pm.State = _appliedDeleted.Contains(pm)
-            ? EnvironmentalVariableState.Added
-            : EnvironmentalVariableState.Unchanged;
-        Record(deltas, pm, before);
-    });
+    public void Restore(EnvModel pm) => Reset(pm);
 
     /// <summary>
     /// Sets a written row back to <c>Unchanged</c> and syncs its baseline; a deleted row leaves the list.
@@ -960,11 +933,8 @@ internal sealed class EnvScope(EnvironmentalVariableType type, IUndoHistory hist
     {
         if (appliedState == EnvironmentalVariableState.Deleted)
         {
-            var index = rows.IndexOf(model);
-            var anchor = index > 0 ? rows[index - 1] : null;
-            rows.Remove(model);
+            RemoveWithDelta(deltas, model);
             _appliedDeleted.Add(model);
-            deltas.Add(new(model, index, anchor, RowFields.Of(model), null));
             return;
         }
 
@@ -973,9 +943,7 @@ internal sealed class EnvScope(EnvironmentalVariableType type, IUndoHistory hist
         model.OriginalName = model.Name;
         model.OriginalPath = model.Path;
         // The row now matches the system again, so any drift flag from before the write is stale.
-        model.IsDrifted = false;
-        model.LiveValue = null;
-        model.IsExternal = false;
+        model.ClearDrift(clearExternal: true);
         _appliedDeleted.Remove(model);
         Record(deltas, model, before);
     });
@@ -1016,9 +984,7 @@ internal sealed class EnvScope(EnvironmentalVariableType type, IUndoHistory hist
         }
 
         // The workspace now agrees with the registry again, so the overlay is stale.
-        pm.IsDrifted = false;
-        pm.LiveValue = null;
-        pm.IsExternal = false;
+        pm.ClearDrift(clearExternal: true);
 
         Record(deltas, pm, before);
     });

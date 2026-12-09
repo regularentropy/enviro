@@ -158,20 +158,23 @@ namespace enviro
         /// layout silently changes what the update window tells the user.
         /// </summary>
         /// <param name="log">The startup log, already constructed before the container exists.</param>
-        private static InstallMode DetectInstalledMode(IAppLog log)
+        private static InstallMode DetectInstalledMode(IAppLog log) =>
+            new(TryDetectInstalledLayout(AppContext.BaseDirectory, log));
+
+        private static bool TryDetectInstalledLayout(string baseDirectory, IAppLog? log)
         {
             try
             {
                 var locator = VelopackLocator.Current;
-                return new InstallMode(IsInstalledLayout(
-                    AppContext.BaseDirectory,
+                return IsInstalledLayout(
+                    baseDirectory,
                     locator.UpdateExePath,
-                    locator.CurrentlyInstalledVersion is not null));
+                    locator.CurrentlyInstalledVersion is not null);
             }
             catch (Exception ex)
             {
-                log.Error("Install layout detection failed; continuing as the portable layout.", ex);
-                return new InstallMode(false);
+                log?.Error("Install layout detection failed; continuing as the portable layout.", ex);
+                return false;
             }
         }
 
@@ -216,18 +219,8 @@ namespace enviro
         /// A detection failure counts as portable, exactly like <see cref="DetectInstalledMode"/>:
         /// the app must never fail to start over it.
         /// </summary>
-        internal static bool IsPortableLayout(string baseDirectory)
-        {
-            try
-            {
-                var locator = VelopackLocator.Current;
-                return !IsInstalledLayout(baseDirectory, locator.UpdateExePath, locator.CurrentlyInstalledVersion is not null);
-            }
-            catch (Exception)
-            {
-                return true;
-            }
-        }
+        internal static bool IsPortableLayout(string baseDirectory) =>
+            !TryDetectInstalledLayout(baseDirectory, log: null);
 
         /// <summary>
         /// Applies the persisted theme before the first window exists.

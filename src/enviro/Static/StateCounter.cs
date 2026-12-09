@@ -34,6 +34,14 @@ internal static class StateCounter
         scope.Rows.OfType<EnvModel>().Count(v => v.IsDrifted);
 
     /// <summary>
+    /// Counts the rows of one scope that have pending edits (anything other than <c>Unchanged</c>).
+    /// </summary>
+    /// <param name="scope">The scope whose rows are counted.</param>
+    /// <returns>The number of pending rows.</returns>
+    public static int CountPending(IEnvScope scope) =>
+        scope.Rows.OfType<EnvModel>().Count(v => v.State != EnvironmentalVariableState.Unchanged);
+
+    /// <summary>
     /// Counts the rows of one scope by edit state and by both overlays in a single pass.
     /// </summary>
     /// <param name="scope">The scope whose rows are counted.</param>

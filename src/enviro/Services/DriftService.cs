@@ -153,14 +153,7 @@ internal sealed class DriftService(
         // (without an undo delta — AddExternal records none), so the pending count and the drift
         // overlay make them visible and Apply's delete can still remove them. AddExternal skips
         // every name the scope already holds, so the check is idempotent.
-        var known = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-
-        foreach (EnvModel row in scope.Rows)
-        {
-            known.Add(row.Name);
-            if (row.State != EnvironmentalVariableState.Added)
-                known.Add(row.OriginalName);
-        }
+        var known = EnvScope.CollectKnownNames(scope.Rows.Cast<EnvModel>());
 
         var external = live
             .Where(kv => kv.Value is not null && known.Add(kv.Key))
@@ -191,8 +184,8 @@ internal sealed class DriftService(
     /// </summary>
     public void CheckAll()
     {
-        CheckScope(env.User);
-        CheckScope(env.Machine);
+        foreach (var scope in env.Scopes)
+            CheckScope(scope);
     }
 
     /// <summary>
@@ -200,8 +193,8 @@ internal sealed class DriftService(
     /// </summary>
     public void ClearOverlay()
     {
-        ClearScope(env.User);
-        ClearScope(env.Machine);
+        foreach (var scope in env.Scopes)
+            ClearScope(scope);
     }
 
     private sealed record PlannedRevert(
@@ -347,8 +340,7 @@ internal sealed class DriftService(
     private void CommitRevert(PlannedRevert plan)
     {
         var pm = plan.Model;
-        pm.IsDrifted = false;
-        pm.LiveValue = null;
+        pm.ClearDrift();
 
         // Only an externally created Added row leaves the scope on revert; a user-created pending
         // Added row stays in the scope after the colliding external registry key is deleted.
@@ -371,8 +363,7 @@ internal sealed class DriftService(
             foreach (EnvModel row in scope.Rows)
             {
                 changed |= row.IsDrifted || row.LiveValue is not null;
-                row.IsDrifted = false;
-                row.LiveValue = null;
+                row.ClearDrift();
             }
 
             return changed;

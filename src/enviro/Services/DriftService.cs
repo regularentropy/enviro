@@ -39,6 +39,20 @@ internal interface IDriftService
     /// <param name="pm">The drifted row to revert.</param>
     /// <returns>True when the registry was written, false otherwise.</returns>
     bool Revert(EnvModel pm);
+
+    /// <summary>
+    /// Asynchronously reverts one drifted row in the registry off the UI thread.
+    /// </summary>
+    /// <param name="pm">The drifted row to revert.</param>
+    /// <returns>True when the registry was written, false otherwise.</returns>
+    Task<bool> RevertAsync(EnvModel pm);
+
+    /// <summary>
+    /// Asynchronously reverts every drifted row across both scopes off the UI thread,
+    /// broadcasting <c>WM_SETTINGCHANGE</c> once at the end.
+    /// </summary>
+    /// <returns>The counts of reverted and failed/refused rows.</returns>
+    Task<(int Reverted, int Failed)> RevertAllAsync();
 }
 
 /// <summary>
@@ -190,6 +204,12 @@ internal sealed class DriftService(
         ClearScope(env.Machine);
     }
 
+    private sealed record PlannedRevert(
+        IEnvScope Scope,
+        EnvModel Model,
+        string TargetName,
+        string? TargetValue);
+
     /// <summary>
     /// Undoes one row's external change in the registry itself: the row's baseline is written
     /// back under its original name, or the variable is deleted when the row is an <c>Added</c>
@@ -202,6 +222,86 @@ internal sealed class DriftService(
     /// <param name="pm">The drifted row to revert.</param>
     /// <returns>True when the registry was written, false when refused or failed.</returns>
     public bool Revert(EnvModel pm)
+    {
+        if (PlanRevert(pm) is not { } plan)
+            return false;
+
+        if (!WriteRevert(plan))
+            return false;
+
+        store.BroadcastChange();
+        CommitRevert(plan);
+        return true;
+    }
+
+    /// <inheritdoc />
+    public async Task<bool> RevertAsync(EnvModel pm)
+    {
+        if (PlanRevert(pm) is not { } plan)
+            return false;
+
+        var succeeded = await Task.Run(() =>
+        {
+            if (!WriteRevert(plan))
+                return false;
+
+            store.BroadcastChange();
+            return true;
+        });
+
+        if (!succeeded)
+            return false;
+
+        CommitRevert(plan);
+        return true;
+    }
+
+    /// <inheritdoc />
+    public async Task<(int Reverted, int Failed)> RevertAllAsync()
+    {
+        var plans = new List<PlannedRevert>();
+        var refused = 0;
+
+        foreach (var scope in env.Scopes)
+        {
+            foreach (var row in scope.Rows.OfType<EnvModel>().Where(m => m.IsDrifted).ToList())
+            {
+                if (PlanRevert(row) is { } plan)
+                    plans.Add(plan);
+                else
+                    refused++;
+            }
+        }
+
+        if (plans.Count == 0)
+            return (0, refused);
+
+        var (succeeded, writeFailed) = await Task.Run(() =>
+        {
+            var ok = new List<PlannedRevert>(plans.Count);
+            var failed = 0;
+
+            foreach (var plan in plans)
+            {
+                if (WriteRevert(plan))
+                    ok.Add(plan);
+                else
+                    failed++;
+            }
+
+            if (ok.Count > 0)
+                store.BroadcastChange();
+
+            return (ok, failed);
+        });
+
+        foreach (var plan in succeeded)
+            CommitRevert(plan);
+
+        return (succeeded.Count, refused + writeFailed);
+    }
+
+    private PlannedRevert? PlanRevert(EnvModel pm)
     {
         var scope = env.User.Rows.Contains(pm) ? env.User
             : env.Machine.Rows.Contains(pm) ? env.Machine
@@ -221,33 +321,41 @@ internal sealed class DriftService(
         }
 
         if (scope is null || !canMutate)
-            return false;
+            return null;
 
         var targetName = pm.State == EnvironmentalVariableState.Added ? pm.Name : pm.OriginalName;
+        var targetValue = pm.State == EnvironmentalVariableState.Added ? null : pm.OriginalPath;
+        return new PlannedRevert(scope, pm, targetName, targetValue);
+    }
 
+    private bool WriteRevert(PlannedRevert plan)
+    {
         try
         {
             // An Added row's baseline is absent by definition, so reverting it deletes the
             // variable something outside enviro created.
-            store.Write(targetName, pm.State == EnvironmentalVariableState.Added ? null : pm.OriginalPath, scope.Type);
+            store.Write(plan.TargetName, plan.TargetValue, plan.Scope.Type, broadcast: false);
+            return true;
         }
         catch (Exception ex)
         {
-            log?.Error($"Failed to revert variable '{targetName}' to its baseline.", ex);
+            log?.Error($"Failed to revert variable '{plan.TargetName}' to its baseline.", ex);
             return false;
         }
+    }
 
+    private void CommitRevert(PlannedRevert plan)
+    {
+        var pm = plan.Model;
         pm.IsDrifted = false;
         pm.LiveValue = null;
 
         // Only an externally created Added row leaves the scope on revert; a user-created pending
         // Added row stays in the scope after the colliding external registry key is deleted.
         if (pm.State == EnvironmentalVariableState.Added && pm.IsExternal)
-            scope.Delete(pm);
+            plan.Scope.Delete(pm);
 
-        log?.Info($"Reverted {scope.Type} variable \"{targetName}\" to baseline");
-
-        return true;
+        log?.Info($"Reverted {plan.Scope.Type} variable \"{plan.TargetName}\" to baseline");
     }
 
     /// <summary>

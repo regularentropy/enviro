@@ -116,9 +116,9 @@ internal sealed class ContextMenuFactory : IContextMenuFactory
 
             // Reverting writes the baseline back to the registry, so it needs the permission.
             if (canMutate)
-                cms.Items.Add("Revert to enviro value", null, (_, _) =>
+                cms.Items.Add("Revert to enviro value", null, async (_, _) =>
                 {
-                    if (!_drift.Revert(pm))
+                    if (!await _drift.RevertAsync(pm))
                         DialogHelper.ShowError($"Could not write the original value of \"{pm.Name}\" back to the registry.", "Revert");
                 });
 

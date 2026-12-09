@@ -313,4 +313,50 @@ public class DriftActionTests
         Assert.False(row.IsDrifted);
         Assert.Null(row.LiveValue);
     }
+
+    [Fact]
+    public async Task RevertAsync_reverts_one_row_and_broadcasts_once()
+    {
+        var env = new EnvService(new UndoHistory());
+        var row = Workspace.Row("A", "orig");
+        ((EnvScope)env.User).Replace([row]);
+        FlagDrift(row, "live");
+        var store = new FakeEnvironmentStore();
+        var svc = new DriftService(env, store);
+
+        var reverted = await svc.RevertAsync(row);
+
+        Assert.True(reverted);
+        Assert.Single(store.Writes);
+        Assert.Equal(1, store.BroadcastCount);
+        Assert.False(row.IsDrifted);
+        Assert.Null(row.LiveValue);
+    }
+
+    [Fact]
+    public async Task RevertAllAsync_reverts_all_drifted_rows_and_broadcasts_once()
+    {
+        var env = new EnvService(new UndoHistory());
+        var rows = Enumerable.Range(0, 10)
+            .Select(i => Workspace.Row($"DRIFT_{i}", $"orig{i}"))
+            .ToList();
+        ((EnvScope)env.User).Replace(rows);
+        foreach (var row in rows)
+            FlagDrift(row, "external");
+
+        var store = new FakeEnvironmentStore();
+        var svc = new DriftService(env, store);
+
+        var (reverted, failed) = await svc.RevertAllAsync();
+
+        Assert.Equal(10, reverted);
+        Assert.Equal(0, failed);
+        Assert.Equal(10, store.Writes.Count);
+        Assert.Equal(1, store.BroadcastCount);
+        Assert.All(rows, r =>
+        {
+            Assert.False(r.IsDrifted);
+            Assert.Null(r.LiveValue);
+        });
+    }
 }

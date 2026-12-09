@@ -495,23 +495,26 @@ internal partial class MainForm : Form
         ShowTransientStatus(outcome.Message);
     }
 
-    private async Task<ApplyOutcome> RunApplyAsync()
+    private Task<ApplyOutcome> RunApplyAsync() =>
+        RunBusyAsync("Applying...", () => _applyCoordinator.ApplyAsync());
+
+    private async Task<T> RunBusyAsync<T>(string statusText, Func<Task<T>> work)
     {
         _isApplying = true;
         UseWaitCursor = true;
-        applyStatusLabel.Text = "Applying...";
+        applyStatusLabel.Text = statusText;
         _applyStatusTimer.Stop();
         UpdateActionState();
 
         try
         {
-            return await _applyCoordinator.ApplyAsync();
+            return await work();
         }
         finally
         {
             _isApplying = false;
             UseWaitCursor = false;
-            if (applyStatusLabel.Text == "Applying...")
+            if (applyStatusLabel.Text == statusText)
                 applyStatusLabel.Text = string.Empty;
             UpdateActionState();
         }
@@ -554,21 +557,12 @@ internal partial class MainForm : Form
     /// Writes every drifted row's baseline back to the registry. Rows in a scope this session
     /// must not mutate are refused individually and reported in the summary.
     /// </summary>
-    private void RevertAllDrift()
+    private async void RevertAllDrift()
     {
-        var reverted = 0;
-        var failed = 0;
+        if (_isApplying)
+            return;
 
-        foreach (var scope in _envService.Scopes)
-        {
-            foreach (var row in scope.Rows.OfType<EnvModel>().Where(m => m.IsDrifted).ToList())
-            {
-                if (_drift.Revert(row))
-                    reverted++;
-                else
-                    failed++;
-            }
-        }
+        var (reverted, failed) = await RunBusyAsync("Reverting...", _drift.RevertAllAsync);
 
         // The registry changed under the rows, so the drift overlay needs a fresh look.
         _drift.CheckAll();

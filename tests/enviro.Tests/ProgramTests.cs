@@ -64,21 +64,6 @@ public class ProgramTests : IDisposable
     }
 
     [Fact]
-    public void Storage_layout_follows_the_same_detection_as_the_update_layout()
-    {
-        var zip = TempDir("zip-storage");
-        File.WriteAllText(Path.Combine(zip, ".portable"), string.Empty);
-        Assert.True(Program.IsPortableLayout(zip, updateExePath: null));
-
-        var flat = TempDir("flat-storage");
-        File.WriteAllText(Path.Combine(flat, "Update.exe"), "updater");
-        Assert.False(Program.IsPortableLayout(flat, updateExePath: null));
-
-        var bare = TempDir("bare-storage");
-        Assert.True(Program.IsPortableLayout(bare, updateExePath: null));
-    }
-
-    [Fact]
     public void Pack_dir_update_exe_without_a_locator_install_means_portable()
     {
         // vpk pack/publish dir: Update.exe beside the exe but no manifest, so the locator

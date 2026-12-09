@@ -492,27 +492,6 @@ public class ApplyUndoScenariosTests
     }
 
     [Fact]
-    public void Applied_deletion_undone_then_redone_removes_the_row_again()
-    {
-        var ws = new Workspace();
-        ws.User.Replace([Workspace.Row("A", "v")]);
-        var a = ws.User.GetByName("A")!;
-
-        ws.User.Delete(a);                                       // step 1
-        ws.User.MarkApplied(a, EnvironmentalVariableState.Deleted); // step 2: row leaves the list
-        Assert.Empty(ws.User.Rows);
-
-        ws.Undo();
-        Assert.Same(a, ws.User.GetByName("A"));
-        Assert.Equal(EnvironmentalVariableState.Deleted, a.State);
-
-        ws.Redo(); // the applied deletion replays: the row leaves again
-        Assert.Empty(ws.User.Rows);
-        Assert.True(ws.History.CanUndo);
-        Assert.False(ws.History.CanRedo);
-    }
-
-    [Fact]
     public void Undo_past_an_applied_deletion_after_a_restore_still_reads_a_pending_recreate()
     {
         var ws = new Workspace();

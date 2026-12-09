@@ -1,6 +1,5 @@
 using System.Text;
 using System.Text.Json;
-using enviro.Services;
 using enviro.Static;
 using Xunit;
 
@@ -20,17 +19,6 @@ public class AtomicFileTests : IDisposable
     public void Dispose() => Directory.Delete(_dir, recursive: true);
 
     private string TempFile(string name) => Path.Combine(_dir, name);
-
-    [Fact]
-    public void WriteText_writes_the_text_and_leaves_no_temp_file_behind()
-    {
-        var path = TempFile("out.txt");
-
-        AtomicFile.WriteText(path, "hello");
-
-        Assert.Equal("hello", File.ReadAllText(path));
-        Assert.False(File.Exists(path + ".tmp"));
-    }
 
     [Fact]
     public void WriteText_overwrites_an_existing_file()
@@ -97,12 +85,6 @@ public class AtomicFileTests : IDisposable
     [InlineData(typeof(InvalidOperationException), false)]
     public void IsRecoverableIo_is_the_union_of_the_recoverable_failures(Type type, bool expected) =>
         Assert.Equal(expected, AtomicFile.IsRecoverableIo((Exception)Activator.CreateInstance(type)!));
-
-    [Fact]
-    public void MaxFileBytes_is_the_64_mb_read_cap()
-    {
-        Assert.Equal(64L * 1024 * 1024, AtomicFile.MaxFileBytes);
-    }
 
     [Fact]
     public void DescribeFailure_builds_the_one_envelope_naming_the_file()

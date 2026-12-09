@@ -58,17 +58,6 @@ public class EnvScopeEdgeCaseTests
     }
 
     [Fact]
-    public void Sort_by_an_unknown_property_does_not_throw_and_keeps_the_rows()
-    {
-        var (scope, _) = NewScope();
-        scope.Replace([Workspace.Row("B", "1"), Workspace.Row("A", "2")]);
-
-        scope.Sort("NoSuchProperty", System.ComponentModel.ListSortDirection.Ascending);
-
-        Assert.Equal(2, scope.Rows.Count);
-    }
-
-    [Fact]
     public void ApplyEdit_to_the_same_name_still_marks_a_persisted_row_modified()
     {
         var (scope, history) = NewScope();

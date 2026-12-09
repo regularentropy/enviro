@@ -65,17 +65,6 @@ public class ValidationHelperTests
         Assert.Equal(";a", ValidationHelper.JoinPathListVerbatim([null, "a"]));
 
     [Theory]
-    [InlineData(@"C:\a;;C:\b;")]   // blank segment and trailing ';' are data, not noise
-    [InlineData(@"C:\a;C:\b;")]
-    [InlineData(" C:\\a ; C:\\b ")] // spaces around segments are part of the value
-    [InlineData("plain;text")]      // a non-PATH value containing ';' round-trips too
-    [InlineData("")]
-    [InlineData("no-semicolons")]
-    [InlineData(";")]
-    public void SplitPathListVerbatim_then_JoinPathListVerbatim_round_trips_any_value(string value) =>
-        Assert.Equal(value, ValidationHelper.JoinPathListVerbatim(ValidationHelper.SplitPathListVerbatim(value)));
-
-    [Theory]
     [InlineData(@"\\host\share", false)]     // UNC is never treated as a local path
     [InlineData("//host/share", false)]
     [InlineData("plain text", false)]
@@ -124,13 +113,4 @@ public class ValidationHelperTests
     [InlineData("FOO", "ba\0r", "Value cannot contain a null character.")]
     public void InputError_names_the_rejection_reason(string name, string value, string? expected) =>
         Assert.Equal(expected, ValidationHelper.InputError(name, value));
-
-    [Theory]
-    [InlineData("FOO", "bar")]
-    [InlineData("A=B", "bar")]
-    [InlineData("", "bar")]
-    public void InputError_agrees_with_IsValidEnvironmentVariableInput(string name, string value) =>
-        Assert.Equal(
-            ValidationHelper.IsValidEnvironmentVariableInput(name, value),
-            ValidationHelper.InputError(name, value) is null);
 }

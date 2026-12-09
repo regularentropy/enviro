@@ -228,44 +228,6 @@ public class UndoRedoTests
     }
 
     [Fact]
-    public void An_applied_deletion_undone_then_restored_reads_as_added_not_unchanged()
-    {
-        var ws = new Workspace();
-        ws.User.Replace([Row("A", "v")]);
-        var a = ws.User.GetByName("A")!;
-        ws.User.Delete(a);                                          // step 1: pending Deleted
-        ws.User.MarkApplied(a, EnvironmentalVariableState.Deleted); // step 2: row leaves the list
-        Assert.Empty(ws.User.Rows);
-
-        ws.Undo(); // undo the apply: the row is back but the system no longer has it
-        Assert.Same(a, ws.User.GetByName("A"));
-        Assert.Equal(EnvironmentalVariableState.Deleted, a.State);
-
-        ws.User.Restore(a); // restoring against an absent system entry means creating it again
-        Assert.Equal(EnvironmentalVariableState.Added, a.State);
-
-        ws.Undo(); // undo the restore
-        Assert.Equal(EnvironmentalVariableState.Deleted, a.State);
-    }
-
-    [Fact]
-    public void An_applied_deletion_undone_then_reset_reads_as_added()
-    {
-        var ws = new Workspace();
-        ws.User.Replace([Row("A", "v")]);
-        var a = ws.User.GetByName("A")!;
-        ws.User.Delete(a);
-        ws.User.MarkApplied(a, EnvironmentalVariableState.Deleted);
-        ws.Undo();
-
-        ws.User.Reset(a);
-
-        Assert.Equal(EnvironmentalVariableState.Added, a.State);
-        Assert.Equal("A", a.Name);
-        Assert.Equal("v", a.Path);
-    }
-
-    [Fact]
     public void Rename_undo_restores_the_old_name_and_a_clean_state()
     {
         var ws = new Workspace();

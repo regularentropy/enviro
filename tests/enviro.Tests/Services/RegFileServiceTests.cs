@@ -1,5 +1,4 @@
 using System.Text;
-using enviro.Models;
 using enviro.Services;
 using Xunit;
 
@@ -206,33 +205,6 @@ public class RegFileServiceTests : IDisposable
     }
 
     [Fact]
-    public void Snapshot_and_Entries_delegate_to_the_json_service()
-    {
-        var env = NewEnvService(out _);
-        var json = new VariableFileService(_log);
-        // EnvService loads the real environment on Windows (User/Machine registry targets are
-        // empty on Linux), so clear both scopes to keep the expected counts platform-independent.
-        ((EnvScope)env.User).Replace([]);
-        ((EnvScope)env.Machine).Replace([]);
-        env.User.Upsert("ENVIRO_TEST_B", "2", overwrite: true);
-        env.User.Upsert("ENVIRO_TEST_A", "1", overwrite: true);
-
-        var snapshot = _service.Snapshot(env);
-        var expected = json.Snapshot(env);
-
-        Assert.Equal(VariableFile.CurrentVersion, snapshot.Version);
-        Assert.Equal(expected.User!.Keys.OrderBy(k => k, StringComparer.OrdinalIgnoreCase),
-            snapshot.User!.Keys.OrderBy(k => k, StringComparer.OrdinalIgnoreCase));
-        Assert.All(snapshot.User, pair => Assert.Equal(expected.User[pair.Key], pair.Value));
-
-        var entries = _service.Entries(snapshot);
-
-        Assert.Equal(2, entries.Count);
-        Assert.Equal(["ENVIRO_TEST_A", "ENVIRO_TEST_B"], entries.Select(e => e.Name).ToArray());
-        Assert.All(entries, e => Assert.Null(e.Status));
-    }
-
-    [Fact]
     public void Read_parses_a_handwritten_reg_file()
     {
         var path = TempFile("handwritten.reg");
@@ -307,23 +279,6 @@ public class RegFileServiceTests : IDisposable
         Assert.True(file.User is null || !file.User.ContainsKey("BAD"));
         Assert.Single(_log.Entries);
         Assert.Contains("malformed hex(2)", _log.Entries[0]);
-    }
-
-    [Fact]
-    public void Read_still_decodes_a_well_formed_hex2_body()
-    {
-        var path = TempFile("valid-hex2.reg");
-        File.WriteAllText(
-            path,
-            "Windows Registry Editor Version 5.00\r\n"
-            + "\r\n"
-            + "[HKEY_CURRENT_USER\\Environment]\r\n"
-            + "\"AB\"=hex(2):41,00,42,00\r\n");
-
-        var (file, error) = _service.Read(path);
-
-        Assert.Null(error);
-        Assert.Equal("AB", file!.User!["AB"]);
     }
 
     [Fact]

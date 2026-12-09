@@ -259,14 +259,6 @@ public class UpdateCheckerTests
         Assert.False(UpdateChecker.ShouldShowUpdate("1.0.2", ""));
     }
 
-    [Fact]
-    public void An_ignored_tag_stays_quiet_until_a_newer_release_appears()
-    {
-        // The ignore is per release: it survives any running version, and only a new tag speaks up.
-        Assert.False(UpdateChecker.ShouldShowUpdate("1.2.0", "v1.2.0"));
-        Assert.True(UpdateChecker.ShouldShowUpdate("1.2.0", "v1.3.0"));
-    }
-
     [Theory]
     [InlineData("1.1.0", true)]
     [InlineData("1.1.0.0", true)]

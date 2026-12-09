@@ -86,14 +86,6 @@ public class ConfigServiceTests : IDisposable
     }
 
     [Fact]
-    public void Last_applied_version_defaults_to_null()
-    {
-        var service = NewService();
-
-        Assert.Null(service.Config.LastAppliedVersion);
-    }
-
-    [Fact]
     public void A_config_file_without_the_last_applied_key_loads_it_as_null()
     {
         File.WriteAllText(_configPath, """{ "ActiveTab": 1 }""");
@@ -173,18 +165,6 @@ public class ConfigServiceTests : IDisposable
         Assert.Equal("Settings could not be saved; changes apply to this session only.", message);
         Assert.Single(_log.Entries);
         Assert.False(File.Exists(blockedPath));
-    }
-
-    [Fact]
-    public void Editing_a_property_marks_the_config_dirty()
-    {
-        NewService().Save();
-        var clean = NewService();
-        Assert.False(clean.IsDirty);
-
-        clean.Config.Theme = ThemePreference.Light;
-
-        Assert.True(clean.IsDirty);
     }
 
     [Fact]

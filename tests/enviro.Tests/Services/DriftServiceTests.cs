@@ -8,27 +8,17 @@ namespace enviro.Tests.Services;
 public class DriftServiceTests
 {
     private static EnvModel Row(string name, string value, EnvironmentalVariableState state = EnvironmentalVariableState.Unchanged) =>
-        new() { Name = name, OriginalName = name, Path = value, OriginalPath = value, State = state };
+        Workspace.Row(name, value, state);
 
-    private static IEnvService EnvWith(List<EnvModel> user, List<EnvModel> machine)
-    {
-        var env = new EnvService(new UndoHistory());
-        ((EnvScope)env.User).Replace(user);
-        ((EnvScope)env.Machine).Replace(machine);
-        return env;
-    }
+    private static IEnvService EnvWith(List<EnvModel> user, List<EnvModel> machine) =>
+        Workspace.EnvWith(user, machine);
 
     /// <summary>A fake registry: one dictionary per scope, handed out by the injected store.</summary>
     private static DriftService NewService(IEnvService env, IDictionary user, IDictionary machine) =>
         new(env, new FakeEnvironmentStore { [EnvironmentalVariableType.User] = user, [EnvironmentalVariableType.Machine] = machine });
 
-    private static IDictionary Live(params (string Name, string? Value)[] entries)
-    {
-        var dict = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
-        foreach (var (name, value) in entries)
-            dict[name] = value;
-        return dict;
-    }
+    private static IDictionary Live(params (string Name, string? Value)[] entries) =>
+        Workspace.Live(entries);
 
     [Fact]
     public void An_unchanged_row_that_matches_live_is_not_drifted()

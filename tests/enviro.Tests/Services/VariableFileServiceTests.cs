@@ -4,30 +4,20 @@ using Xunit;
 
 namespace enviro.Tests.Services;
 
-public class VariableFileServiceTests : IDisposable
+public class VariableFileServiceTests : TempDirTestBase
 {
-    private readonly string _dir = Path.Combine(Path.GetTempPath(), "enviro-tests-" + Guid.NewGuid().ToString("N"));
     private readonly FakeLog _log = new();
     private readonly VariableFileService _service;
 
-    public VariableFileServiceTests()
+    public VariableFileServiceTests() : base("enviro-tests-")
     {
-        Directory.CreateDirectory(_dir);
         _service = new VariableFileService(_log);
     }
 
-    public void Dispose() => Directory.Delete(_dir, recursive: true);
-
-    private string TempFile(string name) => Path.Combine(_dir, name);
-
-    private static EnvService NewEnvService(out UndoHistory history)
-    {
-        history = new UndoHistory();
-        return new EnvService(history);
-    }
+    private static EnvService NewEnvService(out UndoHistory history) => Workspace.NewEnvService(out history);
 
     private static EnvModel Row(string name, string value, EnvironmentalVariableState state = EnvironmentalVariableState.Unchanged) =>
-        new() { Name = name, OriginalName = name, Path = value, OriginalPath = value, State = state };
+        Workspace.Row(name, value, state);
 
     [Fact]
     public void Save_then_Read_round_trips_the_document()
@@ -131,7 +121,7 @@ public class VariableFileServiceTests : IDisposable
     [Fact]
     public void Save_returns_the_shared_failure_envelope_when_the_write_fails()
     {
-        var path = Path.Combine(_dir, "bad\0name.json"); // NUL is rejected by the filesystem
+        var path = TempFile("bad\0name.json"); // NUL is rejected by the filesystem
 
         var error = _service.Save(path, new VariableFile { Version = VariableFile.CurrentVersion });
 

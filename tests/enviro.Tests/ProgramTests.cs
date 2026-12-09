@@ -7,28 +7,33 @@ namespace enviro.Tests;
 /// `current` subfolder with Update.exe at the install root, so the base directory alone
 /// cannot decide — the locator's updater path can. A `.portable` marker always wins.
 /// </summary>
-public class ProgramTests : IDisposable
+public class ProgramTests() : TempDirTestBase("enviro-detect-")
 {
-    private readonly string _dir = Path.Combine(Path.GetTempPath(), "enviro-detect-" + Guid.NewGuid().ToString("N"));
-
-    public ProgramTests() => Directory.CreateDirectory(_dir);
-
-    public void Dispose() => Directory.Delete(_dir, recursive: true);
-
-    private string TempDir(string name)
+    [Theory]
+    [InlineData("flat", true, false, null, true)]
+    [InlineData("zip", true, true, null, false)]
+    [InlineData("pack", true, false, false, false)]
+    [InlineData("real", true, false, true, true)]
+    [InlineData("marker", true, true, true, false)]
+    [InlineData("bare-locator", false, false, true, false)]
+    public void IsInstalledLayout_resolves_markers_and_locator(
+        string folderName,
+        bool hasUpdateExe,
+        bool hasPortableMarker,
+        bool? locatorRecognizesInstall,
+        bool expected)
     {
-        var path = Path.Combine(_dir, name);
-        Directory.CreateDirectory(path);
-        return path;
-    }
+        var baseDir = TempDir(folderName);
+        if (hasUpdateExe)
+            File.WriteAllText(Path.Combine(baseDir, "Update.exe"), "updater");
+        if (hasPortableMarker)
+            File.WriteAllText(Path.Combine(baseDir, ".portable"), string.Empty);
 
-    [Fact]
-    public void Update_exe_next_to_the_exe_means_installed()
-    {
-        var baseDir = TempDir("flat");
-        File.WriteAllText(Path.Combine(baseDir, "Update.exe"), "updater");
+        var actual = locatorRecognizesInstall is { } recognized
+            ? Program.IsInstalledLayout(baseDir, updateExePath: null, recognized)
+            : Program.IsInstalledLayout(baseDir, updateExePath: null);
 
-        Assert.True(Program.IsInstalledLayout(baseDir, updateExePath: null));
+        Assert.Equal(expected, actual);
     }
 
     [Fact]
@@ -44,60 +49,12 @@ public class ProgramTests : IDisposable
     }
 
     [Fact]
-    public void Portable_marker_wins_even_when_update_exe_sits_next_to_the_exe()
-    {
-        var baseDir = TempDir("zip");
-        File.WriteAllText(Path.Combine(baseDir, "Update.exe"), "updater");
-        File.WriteAllText(Path.Combine(baseDir, ".portable"), string.Empty);
-
-        Assert.False(Program.IsInstalledLayout(baseDir, updateExePath: null));
-    }
-
-    [Fact]
     public void No_update_exe_anywhere_means_portable()
     {
         var baseDir = TempDir("bare");
 
         Assert.False(Program.IsInstalledLayout(baseDir, updateExePath: null));
         Assert.False(Program.IsInstalledLayout(baseDir, string.Empty));
-        Assert.False(Program.IsInstalledLayout(baseDir, Path.Combine(_dir, "missing", "Update.exe")));
-    }
-
-    [Fact]
-    public void Pack_dir_update_exe_without_a_locator_install_means_portable()
-    {
-        // vpk pack/publish dir: Update.exe beside the exe but no manifest, so the locator
-        // reports no installed version and Velopack would throw NotInstalledException.
-        var baseDir = TempDir("pack");
-        File.WriteAllText(Path.Combine(baseDir, "Update.exe"), "updater");
-
-        Assert.False(Program.IsInstalledLayout(baseDir, updateExePath: null, locatorRecognizesInstall: false));
-    }
-
-    [Fact]
-    public void Locator_recognized_install_with_update_exe_stays_installed()
-    {
-        var baseDir = TempDir("real");
-        File.WriteAllText(Path.Combine(baseDir, "Update.exe"), "updater");
-
-        Assert.True(Program.IsInstalledLayout(baseDir, updateExePath: null, locatorRecognizesInstall: true));
-    }
-
-    [Fact]
-    public void Portable_marker_wins_even_when_the_locator_recognizes_an_install()
-    {
-        var baseDir = TempDir("marker");
-        File.WriteAllText(Path.Combine(baseDir, "Update.exe"), "updater");
-        File.WriteAllText(Path.Combine(baseDir, ".portable"), string.Empty);
-
-        Assert.False(Program.IsInstalledLayout(baseDir, updateExePath: null, locatorRecognizesInstall: true));
-    }
-
-    [Fact]
-    public void Locator_verdict_alone_without_update_exe_means_portable()
-    {
-        var baseDir = TempDir("bare-locator");
-
-        Assert.False(Program.IsInstalledLayout(baseDir, updateExePath: null, locatorRecognizesInstall: true));
+        Assert.False(Program.IsInstalledLayout(baseDir, Path.Combine(Dir, "missing", "Update.exe")));
     }
 }

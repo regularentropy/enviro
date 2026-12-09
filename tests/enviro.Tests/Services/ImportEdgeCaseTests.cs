@@ -8,21 +8,15 @@ namespace enviro.Tests.Services;
 /// Import/export shapes a user can realistically produce by hand-editing the JSON file:
 /// wrong version, duplicate keys, unknown fields, case collisions, unicode, broken paths.
 /// </summary>
-public class ImportEdgeCaseTests : IDisposable
+public class ImportEdgeCaseTests : TempDirTestBase
 {
-    private readonly string _dir = Path.Combine(Path.GetTempPath(), "enviro-imp-" + Guid.NewGuid().ToString("N"));
     private readonly FakeLog _log = new();
     private readonly VariableFileService _service;
 
-    public ImportEdgeCaseTests()
+    public ImportEdgeCaseTests() : base("enviro-imp-")
     {
-        Directory.CreateDirectory(_dir);
         _service = new VariableFileService(_log);
     }
-
-    public void Dispose() => Directory.Delete(_dir, recursive: true);
-
-    private string TempFile(string name) => Path.Combine(_dir, name);
 
     private string WriteJson(string name, string json)
     {
@@ -68,7 +62,7 @@ public class ImportEdgeCaseTests : IDisposable
     [Fact]
     public void Read_of_a_directory_returns_an_error()
     {
-        var (file, error) = _service.Read(_dir);
+        var (file, error) = _service.Read(Dir);
 
         Assert.Null(file);
         Assert.NotNull(error);

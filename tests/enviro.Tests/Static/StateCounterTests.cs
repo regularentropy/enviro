@@ -1,21 +1,17 @@
 using enviro.Models;
 using enviro.Services;
 using enviro.Static;
+using enviro.Tests.Services;
 using Xunit;
 
 namespace enviro.Tests.Static;
 
 public class StateCounterTests
 {
-    private static EnvScope ScopeWith(params EnvModel[] rows)
-    {
-        var scope = new EnvScope(EnvironmentalVariableType.User, new UndoHistory());
-        scope.Replace([.. rows]);
-        return scope;
-    }
+    private static EnvScope ScopeWith(params EnvModel[] rows) => Workspace.ScopeWith(rows);
 
     private static EnvModel Row(string name, EnvironmentalVariableState state, bool corrupted = false, bool drifted = false) =>
-        new() { Name = name, OriginalName = name, Path = "v", OriginalPath = "v", State = state, IsCorrupted = corrupted, IsDrifted = drifted };
+        Workspace.Row(name, "v", state, corrupted, drifted);
 
     [Fact]
     public void CountByState_counts_only_the_requested_state()

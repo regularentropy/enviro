@@ -9,16 +9,9 @@ namespace enviro.Tests.Static;
 /// AtomicFile owns the shared file-IO plumbing: the atomic write, the recoverable-IO
 /// predicate, the 64 MB variable-file cap and the variable-file error envelope.
 /// </summary>
-public class AtomicFileTests : IDisposable
+public class AtomicFileTests() : TempDirTestBase("enviro-atomic-")
 {
-    private readonly string _dir = Path.Combine(Path.GetTempPath(), "enviro-atomic-" + Guid.NewGuid().ToString("N"));
     private readonly FakeLog _log = new();
-
-    public AtomicFileTests() => Directory.CreateDirectory(_dir);
-
-    public void Dispose() => Directory.Delete(_dir, recursive: true);
-
-    private string TempFile(string name) => Path.Combine(_dir, name);
 
     [Fact]
     public void WriteText_overwrites_an_existing_file()
@@ -29,7 +22,7 @@ public class AtomicFileTests : IDisposable
         AtomicFile.WriteText(path, "new");
 
         Assert.Equal("new", File.ReadAllText(path));
-        Assert.Empty(Directory.GetFiles(_dir, "out.txt*.tmp"));
+        Assert.Empty(Directory.GetFiles(Dir, "out.txt*.tmp"));
     }
 
     [Fact]
@@ -40,7 +33,7 @@ public class AtomicFileTests : IDisposable
         AtomicFile.WriteText(path, "payload");
 
         Assert.Equal("payload", File.ReadAllText(path));
-        Assert.Empty(Directory.GetFiles(_dir, "roundtrip.txt*.tmp"));
+        Assert.Empty(Directory.GetFiles(Dir, "roundtrip.txt*.tmp"));
     }
 
     [Fact]
@@ -61,7 +54,7 @@ public class AtomicFileTests : IDisposable
 
         Assert.True(File.Exists(path));
         Assert.Contains(File.ReadAllText(path), contents);
-        Assert.Empty(Directory.GetFiles(_dir, "parallel.txt*.tmp"));
+        Assert.Empty(Directory.GetFiles(Dir, "parallel.txt*.tmp"));
     }
 
     [Fact]

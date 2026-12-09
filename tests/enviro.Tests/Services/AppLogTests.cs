@@ -10,23 +10,15 @@ namespace enviro.Tests.Services;
 /// from the registry, not from the environment. Covers the G3 contract: logged text can never
 /// forge an additional entry line (control characters escaped), and rotation caps the file size.
 /// </summary>
-public class AppLogTests : IDisposable
+public class AppLogTests : TempDirTestBase
 {
-    private readonly string _dir = Path.Combine(Path.GetTempPath(), "enviro-applog-tests", Guid.NewGuid().ToString("N"));
     private readonly string _file;
     private readonly AppLog _log;
 
-    public AppLogTests()
+    public AppLogTests() : base("enviro-applog-tests-")
     {
-        Directory.CreateDirectory(_dir);
-        _file = Path.Combine(_dir, "Enviro", "enviro.log");
+        _file = Path.Combine(Dir, "Enviro", "enviro.log");
         _log = new AppLog(_file);
-    }
-
-    public void Dispose()
-    {
-        try { Directory.Delete(_dir, recursive: true); }
-        catch (IOException) { }
     }
 
     [Fact]

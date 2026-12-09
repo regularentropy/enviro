@@ -14,14 +14,9 @@ public class EnvScopeTests
     }
 
     private static EnvModel Row(string name, string value, EnvironmentalVariableState state = EnvironmentalVariableState.Unchanged) =>
-        new() { Name = name, OriginalName = name, Path = value, OriginalPath = value, State = state };
+        Workspace.Row(name, value, state);
 
-    private EnvScope ScopeWith(params EnvModel[] rows)
-    {
-        var scope = NewScope(out _);
-        scope.Replace([.. rows]);
-        return scope;
-    }
+    private EnvScope ScopeWith(params EnvModel[] rows) => Workspace.ScopeWith(rows);
 
     [Fact]
     public void Add_marks_the_row_added_and_records_an_undo_step()

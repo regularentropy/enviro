@@ -8,15 +8,10 @@ namespace enviro.Tests.Services;
 public class DriftAuditTests
 {
     private static EnvModel Row(string name, string value, EnvironmentalVariableState state = EnvironmentalVariableState.Unchanged) =>
-        new() { Name = name, OriginalName = name, Path = value, OriginalPath = value, State = state };
+        Workspace.Row(name, value, state);
 
-    private static IEnvService EnvWith(List<EnvModel> user, List<EnvModel> machine)
-    {
-        var env = new EnvService(new UndoHistory());
-        ((EnvScope)env.User).Replace(user);
-        ((EnvScope)env.Machine).Replace(machine);
-        return env;
-    }
+    private static IEnvService EnvWith(List<EnvModel> user, List<EnvModel> machine) =>
+        Workspace.EnvWith(user, machine);
 
     private static (DriftService Svc, FakeLog Log) Audited(IEnvService env, IDictionary user, IDictionary machine)
     {
@@ -25,13 +20,8 @@ public class DriftAuditTests
         return (svc, log);
     }
 
-    private static IDictionary Live(params (string Name, string? Value)[] entries)
-    {
-        var dict = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
-        foreach (var (name, value) in entries)
-            dict[name] = value;
-        return dict;
-    }
+    private static IDictionary Live(params (string Name, string? Value)[] entries) =>
+        Workspace.Live(entries);
 
     [Fact]
     public void An_external_variable_becomes_an_Added_drifted_row_once()

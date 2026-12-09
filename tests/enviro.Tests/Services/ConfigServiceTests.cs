@@ -8,19 +8,15 @@ namespace enviro.Tests.Services;
 /// ConfigService takes an explicit config path through its internal constructor, so the tests
 /// run against a temp file instead of the real %APPDATA% one.
 /// </summary>
-public class ConfigServiceTests : IDisposable
+public class ConfigServiceTests : TempDirTestBase
 {
-    private readonly string _dir = Path.Combine(Path.GetTempPath(), "enviro-cfg-" + Guid.NewGuid().ToString("N"));
     private readonly string _configPath;
     private readonly FakeLog _log = new();
 
-    public ConfigServiceTests()
+    public ConfigServiceTests() : base("enviro-cfg-")
     {
-        Directory.CreateDirectory(_dir);
-        _configPath = Path.Combine(_dir, "config.json");
+        _configPath = TempFile("config.json");
     }
-
-    public void Dispose() => Directory.Delete(_dir, recursive: true);
 
     private ConfigService NewService() => new(_log, _configPath);
 
@@ -106,7 +102,7 @@ public class ConfigServiceTests : IDisposable
     [Fact]
     public void A_failed_save_logs_raises_SaveFailed_and_writes_nothing()
     {
-        var blocker = Path.Combine(_dir, "blocker");
+        var blocker = TempFile("blocker");
         File.WriteAllText(blocker, "a file, not a directory");
         var blockedPath = Path.Combine(blocker, "config.json");
         var service = new ConfigService(_log, blockedPath);
@@ -138,7 +134,7 @@ public class ConfigServiceTests : IDisposable
     [Fact]
     public void An_unreadable_config_path_loads_defaults_and_logs_the_failure()
     {
-        var blocker = Path.Combine(_dir, "blocker");
+        var blocker = TempFile("blocker");
         File.WriteAllText(blocker, "a file, not a directory");
         var blockedPath = Path.Combine(blocker, "config.json");
 
@@ -186,9 +182,9 @@ public class ConfigServiceTests : IDisposable
     public void A_portable_first_run_adopts_the_appdata_config_once_and_saves_into_data()
     {
         // Portable shape: primary = <appdir>\data\config.json, adoption source = %APPDATA% one.
-        var dataDir = Path.Combine(_dir, "data");
+        var dataDir = TempFile("data");
         var portableConfig = Path.Combine(dataDir, "config.json");
-        var appDataConfig = Path.Combine(_dir, "appdata-config.json");
+        var appDataConfig = TempFile("appdata-config.json");
         File.WriteAllText(appDataConfig, """{"EnableCorruptedValidation": false, "Theme": "Dark"}""");
 
         var service = new ConfigService(_log, portableConfig, appDataConfig);
@@ -212,11 +208,10 @@ public class ConfigServiceTests : IDisposable
     [Fact]
     public void A_portable_config_already_in_data_wins_over_the_appdata_one()
     {
-        var dataDir = Path.Combine(_dir, "data");
-        Directory.CreateDirectory(dataDir);
+        var dataDir = TempDir("data");
         var portableConfig = Path.Combine(dataDir, "config.json");
         File.WriteAllText(portableConfig, """{"Theme": "Light"}""");
-        var appDataConfig = Path.Combine(_dir, "appdata-config.json");
+        var appDataConfig = TempFile("appdata-config.json");
         File.WriteAllText(appDataConfig, """{"Theme": "Dark"}""");
 
         var service = new ConfigService(_log, portableConfig, appDataConfig);
@@ -265,8 +260,8 @@ public class ConfigServiceTests : IDisposable
     [Fact]
     public void Missing_parent_directory_does_not_log_an_error()
     {
-        var missingPrimary = Path.Combine(_dir, "nonexistent", "sub", "config.json");
-        var missingLegacy = Path.Combine(_dir, "nonexistent-legacy", "config.json");
+        var missingPrimary = Path.Combine(Dir, "nonexistent", "sub", "config.json");
+        var missingLegacy = Path.Combine(Dir, "nonexistent-legacy", "config.json");
 
         var service = new ConfigService(_log, missingPrimary, missingLegacy);
 

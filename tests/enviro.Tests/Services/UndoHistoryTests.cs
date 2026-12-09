@@ -6,8 +6,7 @@ namespace enviro.Tests.Services;
 
 public class UndoHistoryTests
 {
-    private static EnvModel Row(string name) =>
-        new() { Name = name, OriginalName = name, Path = "v", OriginalPath = "v", State = EnvironmentalVariableState.Unchanged };
+    private static EnvModel Row(string name) => Workspace.Row(name);
 
     private static UndoEntry Entry(string name, RowFields? before, RowFields? after)
     {

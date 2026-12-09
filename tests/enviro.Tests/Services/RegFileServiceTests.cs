@@ -4,27 +4,17 @@ using Xunit;
 
 namespace enviro.Tests.Services;
 
-public class RegFileServiceTests : IDisposable
+public class RegFileServiceTests : TempDirTestBase
 {
-    private readonly string _dir = Path.Combine(Path.GetTempPath(), "enviro-regtests-" + Guid.NewGuid().ToString("N"));
     private readonly FakeLog _log = new();
     private readonly RegFileService _service;
 
-    public RegFileServiceTests()
+    public RegFileServiceTests() : base("enviro-regtests-")
     {
-        Directory.CreateDirectory(_dir);
         _service = new RegFileService(_log, new VariableFileService(_log));
     }
 
-    public void Dispose() => Directory.Delete(_dir, recursive: true);
-
-    private string TempFile(string name) => Path.Combine(_dir, name);
-
-    private static EnvService NewEnvService(out UndoHistory history)
-    {
-        history = new UndoHistory();
-        return new EnvService(history);
-    }
+    private static EnvService NewEnvService(out UndoHistory history) => Workspace.NewEnvService(out history);
 
     [Fact]
     public void Save_then_Read_round_trips_user_and_machine()

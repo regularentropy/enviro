@@ -1,3 +1,4 @@
+using System.Collections;
 using enviro.Models;
 using enviro.Services;
 
@@ -37,9 +38,52 @@ internal sealed class Workspace
             (delta.Type == EnvironmentalVariableType.User ? User : Machine).ApplyDelta(delta, forward);
     }
 
-    /// <summary>A row as the system would hand it out: baseline synced, Unchanged.</summary>
-    public static EnvModel Row(string name, string value) =>
-        new() { Name = name, OriginalName = name, Path = value, OriginalPath = value, State = EnvironmentalVariableState.Unchanged };
+    /// <summary>A row as the system would hand it out: baseline synced, Unchanged by default.</summary>
+    public static EnvModel Row(
+        string name,
+        string value = "v",
+        EnvironmentalVariableState state = EnvironmentalVariableState.Unchanged,
+        bool corrupted = false,
+        bool drifted = false) =>
+        new()
+        {
+            Name = name,
+            OriginalName = name,
+            Path = value,
+            OriginalPath = value,
+            State = state,
+            IsCorrupted = corrupted,
+            IsDrifted = drifted,
+        };
+
+    public static EnvScope ScopeWith(params EnvModel[] rows)
+    {
+        var scope = new EnvScope(EnvironmentalVariableType.User, new UndoHistory());
+        scope.Replace([.. rows]);
+        return scope;
+    }
+
+    public static EnvService NewEnvService(out UndoHistory history)
+    {
+        history = new UndoHistory();
+        return new EnvService(history);
+    }
+
+    public static IEnvService EnvWith(List<EnvModel> user, List<EnvModel> machine)
+    {
+        var env = new EnvService(new UndoHistory());
+        ((EnvScope)env.User).Replace(user);
+        ((EnvScope)env.Machine).Replace(machine);
+        return env;
+    }
+
+    public static IDictionary Live(params (string Name, string? Value)[] entries)
+    {
+        var dict = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (name, value) in entries)
+            dict[name] = value;
+        return dict;
+    }
 
     public static List<string> Names(EnvScope scope) => [.. scope.Rows.Cast<EnvModel>().Select(r => r.Name)];
 }

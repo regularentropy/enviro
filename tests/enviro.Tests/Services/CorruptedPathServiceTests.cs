@@ -44,28 +44,21 @@ public class CorruptedPathServiceTests
     public void ValidateSegment_classifies_existing_missing_text_and_unc()
     {
         var svc = NewService(new EnvService(new UndoHistory()));
-        var dir = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N")));
-        var missing = Path.Combine(dir.FullName, "nope");
+        using var temp = new TempDirectory();
+        var missing = temp.File("nope");
 
-        try
-        {
-            Assert.Equal(PathSegmentState.Exists, svc.ValidateSegment(dir.FullName));
-            Assert.Equal(PathSegmentState.Missing, svc.ValidateSegment(missing));
-            Assert.Equal(PathSegmentState.NotPath, svc.ValidateSegment("plain text"));
-            Assert.Equal(PathSegmentState.NotPath, svc.ValidateSegment(@"\\host\share")); // never probed
-            Assert.Equal(PathSegmentState.NotPath, svc.ValidateSegment("//host/share"));
-        }
-        finally
-        {
-            dir.Delete(recursive: true);
-        }
+        Assert.Equal(PathSegmentState.Exists, svc.ValidateSegment(temp.Root));
+        Assert.Equal(PathSegmentState.Missing, svc.ValidateSegment(missing));
+        Assert.Equal(PathSegmentState.NotPath, svc.ValidateSegment("plain text"));
+        Assert.Equal(PathSegmentState.NotPath, svc.ValidateSegment(@"\\host\share")); // never probed
+        Assert.Equal(PathSegmentState.NotPath, svc.ValidateSegment("//host/share"));
     }
 
     [Fact]
     public void ValidateSegment_expands_environment_references_first()
     {
-        var dir = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N")));
-        Environment.SetEnvironmentVariable("ENVIRO_TEST_SEG", dir.FullName);
+        using var temp = new TempDirectory();
+        Environment.SetEnvironmentVariable("ENVIRO_TEST_SEG", temp.Root);
 
         try
         {
@@ -77,7 +70,6 @@ public class CorruptedPathServiceTests
         finally
         {
             Environment.SetEnvironmentVariable("ENVIRO_TEST_SEG", null);
-            dir.Delete(recursive: true);
         }
     }
 

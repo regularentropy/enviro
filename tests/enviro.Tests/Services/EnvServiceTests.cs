@@ -13,11 +13,7 @@ public class EnvServiceTests
 {
     private static string UniqueName() => "ENVIRO_TEST_" + Guid.NewGuid().ToString("N");
 
-    private static EnvService NewService(out UndoHistory history)
-    {
-        history = new UndoHistory();
-        return new EnvService(history);
-    }
+    private static EnvService NewService(out UndoHistory history) => Workspace.NewEnvService(out history);
 
     [Fact]
     public void Load_orders_names_ordinally_ignoring_case()

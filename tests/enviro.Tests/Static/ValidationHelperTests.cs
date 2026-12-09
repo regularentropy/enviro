@@ -71,26 +71,19 @@ public class ValidationHelperTests
     [Fact]
     public void IsMissingPath_and_IsExistingDirectory_resolve_local_locations()
     {
-        var dir = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N")));
-        var file = Path.Combine(dir.FullName, "file.txt");
+        using var temp = new TempDirectory();
+        var file = temp.File("file.txt");
         File.WriteAllText(file, "x");
-        var missing = Path.Combine(dir.FullName, "nope");
+        var missing = temp.File("nope");
 
-        try
-        {
-            Assert.False(ValidationHelper.IsMissingPath(dir.FullName));
-            Assert.True(ValidationHelper.IsMissingPath(missing));
-            Assert.False(ValidationHelper.IsMissingPath(@"\\host\share")); // UNC is not probed, reads as text
-            Assert.False(ValidationHelper.IsMissingPath("plain text"));
+        Assert.False(ValidationHelper.IsMissingPath(temp.Root));
+        Assert.True(ValidationHelper.IsMissingPath(missing));
+        Assert.False(ValidationHelper.IsMissingPath(@"\\host\share")); // UNC is not probed, reads as text
+        Assert.False(ValidationHelper.IsMissingPath("plain text"));
 
-            Assert.True(ValidationHelper.IsExistingDirectory(dir.FullName));
-            Assert.False(ValidationHelper.IsExistingDirectory(file));      // a file is not a folder
-            Assert.False(ValidationHelper.IsExistingDirectory(missing));
-        }
-        finally
-        {
-            dir.Delete(recursive: true);
-        }
+        Assert.True(ValidationHelper.IsExistingDirectory(temp.Root));
+        Assert.False(ValidationHelper.IsExistingDirectory(file));      // a file is not a folder
+        Assert.False(ValidationHelper.IsExistingDirectory(missing));
     }
 
     [Theory]

@@ -2,6 +2,7 @@ using System.Diagnostics;
 using enviro.Models;
 using enviro.Services;
 using enviro.Static;
+using enviro.Tests.Services;
 using Xunit;
 
 namespace enviro.Tests;
@@ -26,8 +27,7 @@ public sealed class PerfGuardCollection
 [Collection(PerfGuardCollection.Name)]
 public class PerfTests(ITestOutputHelper output)
 {
-    private static EnvModel Row(int i) =>
-        new() { Name = $"V{i}", OriginalName = $"V{i}", Path = $"value{i}", OriginalPath = $"value{i}" };
+    private static EnvModel Row(int i) => Workspace.Row($"V{i}", $"value{i}");
 
     [Fact]
     public void Scan_apply_of_10000_verdicts_stays_linear()
